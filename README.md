@@ -1,8 +1,8 @@
 # PomotroidIntegration
 
-PomotroidIntegration is a .NET 9 integration that will turn local [Pomotroid](https://github.com/Splode/pomotroid) timer state into reliable server-side events for persistence, Notion, and future services.
+PomotroidIntegration is a .NET 10 integration that will turn local [Pomotroid](https://github.com/Splode/pomotroid) timer state into reliable server-side events for persistence, Notion, and future services.
 
-> **Status:** the .NET 9 solution and the Agent, Contracts, and Server project skeletons exist. Pomotroid connectivity, event processing, delivery, persistence, authentication, and external integrations are not implemented.
+> **Status:** the .NET 10 solution and the Agent, Contracts, and Server project skeletons exist. Pomotroid connectivity, event processing, delivery, persistence, authentication, and external integrations are not implemented.
 
 ## The problem
 
@@ -16,14 +16,14 @@ The Windows component stays deliberately thin. Centralizing persistence, busines
 flowchart LR
     subgraph Windows["Windows workstation"]
         P["Pomotroid\nexternal application"]
-        A["Pomotroid.Agent\n.NET 9 Worker Service"]
+        A["Pomotroid.Agent\n.NET 10 Worker Service"]
         P -->|"WebSocket\nlocalhost:1314"| A
     end
 
     C["Pomotroid.Contracts\nshared event DTOs"]
 
     subgraph Ubuntu["Ubuntu 24.04 VM"]
-        S["Pomotroid.Server\n.NET 9 / ASP.NET Core"]
+        S["Pomotroid.Server\n.NET 10 / ASP.NET Core"]
         D[("Persistence\nplanned")]
         N["Notion integration\nplanned"]
         S --> D
@@ -35,9 +35,9 @@ flowchart LR
     C -.->|"referenced by"| S
 ```
 
-- **Pomotroid.Agent** — .NET 9 Windows Worker Service skeleton. It is planned to connect to the local WebSocket, deserialize state, detect meaningful lifecycle transitions, give events stable IDs, and eventually retry delivery using a durable local outbox. It must not send every timer tick.
-- **Pomotroid.Contracts** — .NET 9 class library skeleton for transport-neutral shared event contracts. It must contain neither infrastructure nor integration-specific business logic.
-- **Pomotroid.Server** — .NET 9 ASP.NET Core application skeleton for Ubuntu 24.04. It is planned to authenticate Agent requests, deduplicate and persist events, run business logic, and own Notion and future integrations.
+- **Pomotroid.Agent** — .NET 10 Windows Worker Service skeleton. It is planned to connect to the local WebSocket, deserialize state, detect meaningful lifecycle transitions, give events stable IDs, and eventually retry delivery using a durable local outbox. It must not send every timer tick.
+- **Pomotroid.Contracts** — .NET 10 class library skeleton for transport-neutral shared event contracts. It must contain neither infrastructure nor integration-specific business logic.
+- **Pomotroid.Server** — .NET 10 ASP.NET Core application skeleton for Ubuntu 24.04. It is planned to authenticate Agent requests, deduplicate and persist events, run business logic, and own Notion and future integrations.
 
 Agent and Server use the built-in `Microsoft.Extensions.DependencyInjection` container. Functional modules expose focused `Add{ModuleName}` extension methods on `IServiceCollection`; Contracts remains independent of the IoC container.
 
@@ -45,7 +45,7 @@ More detail is in [docs/architecture.md](docs/architecture.md).
 
 ## Planned milestones
 
-1. **Repository context and project skeletons (current):** .NET 9 solution, Agent, Contracts, Server, documentation, and safe ignore rules.
+1. **Repository context and project skeletons (current):** .NET 10 solution, Agent, Contracts, Server, documentation, and safe ignore rules.
 2. **Local observation:** Pomotroid -> `ClientWebSocket` -> Agent -> deserialize state -> log meaningful transitions. No Server or Notion work is required for this milestone.
 3. **Shared event boundary:** define stable event contracts and transition behavior with tests.
 4. **Server ingestion:** authenticated HTTPS API, deduplication, persistence, and idempotent processing.
@@ -58,7 +58,7 @@ Milestones 2-6 are **not implemented**.
 
 ### Prerequisites
 
-- .NET 9 SDK
+- .NET 10 SDK
 - Windows for running the future Agent against Pomotroid
 - Pomotroid with its local WebSocket enabled/running for Agent integration work
 - Ubuntu 24.04, a VM/container equivalent, or cross-platform local hosting for future Server validation

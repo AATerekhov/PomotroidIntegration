@@ -4,9 +4,9 @@
 
 PomotroidIntegration connects the external Pomotroid desktop timer to server-side persistence and integrations. The system is split because Pomotroid exposes state only at `ws://127.0.0.1:1314` on its Windows host:
 
-- `Pomotroid.Agent`: .NET 9 Worker Service on Windows. Reads local Pomotroid state, derives meaningful lifecycle events, assigns stable event IDs, and sends events to the server over outbound HTTPS. It should eventually retry and buffer events durably.
-- `Pomotroid.Contracts`: .NET 9 class library with transport-neutral shared contracts and event DTOs. Keep it free of infrastructure and business-application dependencies.
-- `Pomotroid.Server`: .NET 9 ASP.NET Core application on Ubuntu 24.04. Authenticates and deduplicates incoming events, persists data, owns business logic, and hosts Notion and future integrations.
+- `Pomotroid.Agent`: .NET 10 Worker Service on Windows. Reads local Pomotroid state, derives meaningful lifecycle events, assigns stable event IDs, and sends events to the server over outbound HTTPS. It should eventually retry and buffer events durably.
+- `Pomotroid.Contracts`: .NET 10 class library with transport-neutral shared contracts and event DTOs. Keep it free of infrastructure and business-application dependencies.
+- `Pomotroid.Server`: .NET 10 ASP.NET Core application on Ubuntu 24.04. Authenticates and deduplicates incoming events, persists data, owns business logic, and hosts Notion and future integrations.
 - Test projects mirror Agent and Server responsibilities.
 
 Delivery is designed as at-least-once from Agent with idempotent processing on Server. Raw Pomotroid state is an input model; stable domain events are the integration boundary. Pomotroid itself and its source code are external and must not be modified in this repository.
@@ -22,7 +22,7 @@ Delivery is designed as at-least-once from Agent with idempotent processing on S
 
 ## Engineering conventions
 
-- Use the current .NET 9 target, nullable reference types, implicit usings where appropriate, and standard .NET naming and formatting.
+- Use the current .NET 10 target, nullable reference types, implicit usings where appropriate, and standard .NET naming and formatting.
 - Use the built-in `Microsoft.Extensions.DependencyInjection` container in Agent and Server. Express module composition through focused `Add{ModuleName}` extension methods on `IServiceCollection`. Keep Contracts independent of IoC packages. Do not introduce another container provider without a documented, concrete requirement.
 - Keep service registration in the composition root and module registration methods. Do not call `BuildServiceProvider` while registering services, inject `IServiceProvider` into business code, or use service location when constructor injection is possible.
 - Keep types focused and dependencies directed inward. Prefer platform/BCL features; add a package only for a concrete need and document consequential choices.

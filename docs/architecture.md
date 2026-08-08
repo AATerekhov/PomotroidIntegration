@@ -4,7 +4,7 @@ This document records the intended component boundaries and reliability model. I
 
 ## Deployment topology and boundaries
 
-Pomotroid is an external desktop application and exposes state only at `ws://127.0.0.1:1314`. The application components target .NET 9. `Pomotroid.Agent` therefore runs on the same Windows workstation. It makes an outbound HTTPS connection to `Pomotroid.Server`, which runs on an Ubuntu 24.04 VM. No inbound connection to the workstation and no modification of Pomotroid are required.
+Pomotroid is an external desktop application and exposes state only at `ws://127.0.0.1:1314`. The application components target .NET 10. `Pomotroid.Agent` therefore runs on the same Windows workstation. It makes an outbound HTTPS connection to `Pomotroid.Server`, which runs on an Ubuntu 24.04 VM. No inbound connection to the workstation and no modification of Pomotroid are required.
 
 The Agent owns only edge concerns: local WebSocket connectivity, raw-message parsing, lifecycle transition detection, stable event identity, and reliable forwarding. It does not own persistence business rules, analytics, Notion behavior, or other external integrations.
 
