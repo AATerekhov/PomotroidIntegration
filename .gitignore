@@ -3,8 +3,23 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
-# dotenv files
+# Local configuration and secrets
 .env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.local.json
+appsettings.Development.local.json
+secrets.json
+*.p12
+*.key
+
+# Local application databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
 
 # User-specific files
 *.rsuser
