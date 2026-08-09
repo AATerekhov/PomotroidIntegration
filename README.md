@@ -41,7 +41,7 @@ flowchart LR
 
 Agent and Server use the built-in `Microsoft.Extensions.DependencyInjection` container. Functional modules expose focused `Add{ModuleName}` extension methods on `IServiceCollection`; Contracts remains independent of the IoC container.
 
-More detail is in [docs/architecture.md](docs/architecture.md).
+More detail is in [docs/architecture.md](docs/architecture.md). The selected GitHub Actions and manual delivery approach is recorded in [docs/ci-and-delivery.md](docs/ci-and-delivery.md).
 
 ## Planned milestones
 
@@ -87,7 +87,8 @@ PomotroidIntegration/
 |   |-- Pomotroid.Agent.Tests/
 |   `-- Pomotroid.Server.Tests/
 |-- docs/
-|   `-- architecture.md
+|   |-- architecture.md
+|   `-- ci-and-delivery.md
 |-- AGENTS.md
 `-- README.md
 ```
