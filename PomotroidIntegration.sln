@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pomotroid.Contracts", "src\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pomotroid.Server", "src\Pomotroid.Server\Pomotroid.Server.csproj", "{A2C212E1-36C2-43C1-B763-194745AAEC68}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pomotroid.Agent.Tests", "tests\Pomotroid.Agent.Tests\Pomotroid.Agent.Tests.csproj", "{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -57,6 +59,18 @@ Global
 		{A2C212E1-36C2-43C1-B763-194745AAEC68}.Release|x64.Build.0 = Release|Any CPU
 		{A2C212E1-36C2-43C1-B763-194745AAEC68}.Release|x86.ActiveCfg = Release|Any CPU
 		{A2C212E1-36C2-43C1-B763-194745AAEC68}.Release|x86.Build.0 = Release|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Debug|x64.Build.0 = Debug|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Debug|x86.Build.0 = Debug|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Release|x64.ActiveCfg = Release|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Release|x64.Build.0 = Release|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Release|x86.ActiveCfg = Release|Any CPU
+		{E94CCB91-9D9D-4A69-8FD3-2C036A65D16A}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
