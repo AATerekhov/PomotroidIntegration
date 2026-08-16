@@ -2,7 +2,7 @@
 
 PomotroidIntegration is a .NET 10 integration that will turn local [Pomotroid](https://github.com/Splode/pomotroid) timer state into reliable server-side events for persistence, Notion, and future services.
 
-> **Status:** the .NET 10 solution and the Agent, Contracts, and Server project skeletons exist. Agent connects through a typed Pomotroid WebSocket client and dispatches received messages by type; lifecycle transition detection, delivery, persistence, authentication, and external integrations are not implemented.
+> **Status:** the .NET 10 solution and the Agent, Contracts, and Server project skeletons exist. Agent connects through a typed Pomotroid WebSocket client, dispatches received messages by type, and writes operational logs to the Pomotroid application-data folder; lifecycle transition detection, delivery, persistence, authentication, and external integrations are not implemented.
 
 ## The problem
 
@@ -35,7 +35,7 @@ flowchart LR
     C -.->|"referenced by"| S
 ```
 
-- **Pomotroid.Agent** — .NET 10 Windows Worker Service with a registered `ClientWebSocket`-based Pomotroid client. The Worker does not consume it yet. State observation, lifecycle transition detection, stable event IDs, and eventual retry through a durable local outbox remain planned. It must not send every timer tick.
+- **Pomotroid.Agent** — .NET 10 Windows Worker Service with a registered `ClientWebSocket`-based Pomotroid client and rolling file logging. State observation, lifecycle transition detection, stable event IDs, and eventual retry through a durable local outbox remain planned. It must not send every timer tick.
 - **Pomotroid.Contracts** — .NET 10 class library skeleton for transport-neutral shared event contracts. It must contain neither infrastructure nor integration-specific business logic.
 - **Pomotroid.Server** — .NET 10 ASP.NET Core application skeleton for Ubuntu 24.04. It is planned to authenticate Agent requests, deduplicate and persist events in PostgreSQL through Entity Framework Core, run business logic, and own Notion and future integrations.
 
@@ -63,7 +63,7 @@ Milestone 2 is **partially implemented**: the typed WebSocket transport, message
 - Pomotroid with its local WebSocket enabled/running for Agent integration work
 - Ubuntu 24.04, a VM/container equivalent, or cross-platform local hosting for future Server validation
 
-No credentials are needed for the current documentation-only state.
+No credentials are needed for the current Agent logging and local-observation state.
 
 ### Agent configuration
 
@@ -71,6 +71,24 @@ The Agent reads its `POMOTROID_WEBSOCKET_ENDPOINT` setting from
 `appsettings.json`; it defaults to `ws://127.0.0.1:1314`. The same environment
 variable overrides the file setting when a different local Pomotroid WebSocket
 endpoint is needed.
+
+### Agent local data and logging
+
+The Agent is coupled to a locally installed Pomotroid WebSocket provider, so its
+local operational files default to its dedicated subdirectory in Pomotroid's
+user data directory: `%APPDATA%\\com.splode.pomotroid\\agent`. Set
+`POMOTROID_DATA_DIRECTORY` to override that root.
+
+The implemented Serilog file sink writes logs to
+`%APPDATA%\\com.splode.pomotroid\\agent\\logs\\pomotroid-integration-<date>.log`.
+It rolls daily and when a file reaches 10 MiB, and retains files for 14 days.
+Application code continues to use `ILogger<T>`; only the composition root depends
+on Serilog.
+
+The future durable outbox database is not implemented. When it is added, its
+`.db` file must be stored directly under this same Agent directory (by default,
+`%APPDATA%\\com.splode.pomotroid\\agent`) and not in the Agent executable or
+working directory.
 
 ### Build and test
 

@@ -27,6 +27,26 @@ The provider may be reconsidered only when a concrete requirement cannot be met 
 
 `Pomotroid.Server` will use Entity Framework Core with PostgreSQL for persistence and server-side deduplication data. Persistence remains a Server responsibility; `Pomotroid.Agent` and `Pomotroid.Contracts` must not depend on Entity Framework Core. The schema and migration strategy will be selected when server persistence is implemented.
 
+## Agent local files and logging
+
+The Agent needs the locally running Pomotroid WebSocket provider and is operated
+alongside that desktop application. Its default local-data root is therefore
+its dedicated subdirectory in Pomotroid's Windows roaming application-data
+directory, `%APPDATA%\\com.splode.pomotroid\\agent`, rather than the Agent
+executable or current working directory. The root may be overridden with
+`POMOTROID_DATA_DIRECTORY` for testing or non-standard installs.
+
+The implemented Agent logging module uses Serilog while application services
+continue to depend on `Microsoft.Extensions.Logging.ILogger<T>`. Logs are written
+to `logs\\pomotroid-integration-<date>.log` beneath the data root, roll daily and
+at 10 MiB, and are retained for 14 days. Logs must not contain credentials,
+authorization headers, or unnecessarily sensitive protocol payloads.
+
+The durable Agent outbox remains planned. Its future SQLite `.db` file must use
+the same Agent data root; it must not be written to the executable or working
+directory. This placement does not change the boundary: its contents are only
+a delivery buffer, while business persistence remains a Server responsibility.
+
 ## Proposed event flow
 
 1. Pomotroid sends frequent raw state snapshots to its local WebSocket.
@@ -42,7 +62,7 @@ Raw state snapshots are source-specific observations, not shared domain events. 
 
 The target is **at-least-once delivery plus idempotent server processing**. Network errors and ambiguous acknowledgements mean the Agent may send an event more than once. Stable IDs and a durable server-side deduplication record must make this safe.
 
-Initially, transition logging can be developed without remote delivery. A later Agent milestone will add a lightweight durable outbox backed by a file-based SQLite database. Its database file will be stored in the same application-data directory as Pomotroid. The Agent will persist an event before sending, retain it through process or network failures, and remove or mark it delivered only after acknowledgement. This is planned, not implemented; schema and retention details should wait for concrete requirements.
+Initially, transition logging can be developed without remote delivery. A later Agent milestone will add a lightweight durable outbox backed by a file-based SQLite database. Its database file will be stored in the Agent data directory, `%APPDATA%\\com.splode.pomotroid\\agent` by default. The Agent will persist an event before sending, retain it through process or network failures, and remove or mark it delivered only after acknowledgement. This is planned, not implemented; schema and retention details should wait for concrete requirements.
 
 Cancellation, reconnect behavior, retry backoff, malformed input, duplicate events, and restart recovery must be testable. Retries should be bounded/backed off so outages do not create tight loops or log floods.
 
