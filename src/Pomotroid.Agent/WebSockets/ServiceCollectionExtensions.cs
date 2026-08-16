@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
-using Pomotroid.Agent.WebSocketsClient.Implementations;
+using Pomotroid.Agent.WebSockets.Implementation;
 
-namespace Pomotroid.Agent.WebSocketsClient;
+namespace Pomotroid.Agent.WebSockets;
 
 public static class ServiceCollectionExtensions
 {

@@ -2,7 +2,7 @@
 
 PomotroidIntegration is a .NET 10 integration that will turn local [Pomotroid](https://github.com/Splode/pomotroid) timer state into reliable server-side events for persistence, Notion, and future services.
 
-> **Status:** the .NET 10 solution and the Agent, Contracts, and Server project skeletons exist. Agent contains a typed Pomotroid WebSocket client and its DI registration; Worker orchestration, event processing, delivery, persistence, authentication, and external integrations are not implemented.
+> **Status:** the .NET 10 solution and the Agent, Contracts, and Server project skeletons exist. Agent connects through a typed Pomotroid WebSocket client and dispatches received messages by type; lifecycle transition detection, delivery, persistence, authentication, and external integrations are not implemented.
 
 ## The problem
 
@@ -52,7 +52,7 @@ More detail is in [docs/architecture.md](docs/architecture.md). The selected Git
 5. **Reliable delivery:** Agent retry policy and lightweight durable local outbox backed by a file-based SQLite database in Pomotroid's application-data directory.
 6. **Integrations:** Notion first; other server-side integrations only as requirements emerge.
 
-Milestone 2 is **partially implemented**: the typed WebSocket transport exists, but the Worker observation loop and transition logging do not. Milestones 3-6 are **not implemented**.
+Milestone 2 is **partially implemented**: the typed WebSocket transport, message-listening loop, and type-specific protocol-message dispatch exist; lifecycle transition detection and transition logging do not. Milestones 3-6 are **not implemented**.
 
 ## Local development
 
@@ -64,6 +64,13 @@ Milestone 2 is **partially implemented**: the typed WebSocket transport exists, 
 - Ubuntu 24.04, a VM/container equivalent, or cross-platform local hosting for future Server validation
 
 No credentials are needed for the current documentation-only state.
+
+### Agent configuration
+
+The Agent reads its `POMOTROID_WEBSOCKET_ENDPOINT` setting from
+`appsettings.json`; it defaults to `ws://127.0.0.1:1314`. The same environment
+variable overrides the file setting when a different local Pomotroid WebSocket
+endpoint is needed.
 
 ### Build and test
 

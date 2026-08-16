@@ -1,18 +1,29 @@
 using System.Net.WebSockets;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Pomotroid.Agent.Messages;
 
-namespace Pomotroid.Agent.WebSocketsClient.Implementations;
+namespace Pomotroid.Agent.WebSockets.Implementation;
 
 public sealed class PomotroidWebSocketClient : IPomotroidWebSocketClient
 {
-    private static readonly Uri Endpoint = new("ws://127.0.0.1:1314");
+    private const string EndpointConfigurationKey = "POMOTROID_WEBSOCKET_ENDPOINT";
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
     private readonly SemaphoreSlim _connectionLock = new(1, 1);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly SemaphoreSlim _receiveLock = new(1, 1);
+    private readonly Uri _endpoint;
     private ClientWebSocket? _webSocket;
     private bool _disposed;
+
+    public PomotroidWebSocketClient(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        _endpoint = new Uri(
+            configuration[EndpointConfigurationKey]
+                ?? throw new InvalidOperationException($"Configuration value '{EndpointConfigurationKey}' is required."));
+    }
 
     public bool IsConnected => _webSocket?.State == WebSocketState.Open;
 
@@ -33,7 +44,7 @@ public sealed class PomotroidWebSocketClient : IPomotroidWebSocketClient
 
             try
             {
-                await webSocket.ConnectAsync(Endpoint, cancellationToken);
+                await webSocket.ConnectAsync(_endpoint, cancellationToken);
                 _webSocket = webSocket;
             }
             catch

@@ -1,6 +1,6 @@
 using Pomotroid.Agent.Messages;
 
-namespace Pomotroid.Agent.WebSocketsClient;
+namespace Pomotroid.Agent.WebSockets;
 
 /// <summary>
 /// Exchanges typed messages with the local Pomotroid WebSocket server.
