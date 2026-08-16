@@ -6,7 +6,14 @@ This document records the intended component boundaries and reliability model. I
 
 Pomotroid is an external desktop application and exposes state only at `ws://127.0.0.1:1314`. The application components target .NET 10. `Pomotroid.Agent` therefore runs on the same Windows workstation. It makes an outbound HTTPS connection to `Pomotroid.Server`, which runs on an Ubuntu 24.04 VM. No inbound connection to the workstation and no modification of Pomotroid are required.
 
-The Agent owns only edge concerns: local WebSocket connectivity, raw-message parsing, lifecycle transition detection, stable event identity, and reliable forwarding. It does not own persistence business rules, analytics, Notion behavior, or other external integrations.
+The Agent owns only edge concerns: local WebSocket connectivity, raw-message
+parsing, `getState` baseline acquisition and validation, lifecycle transition
+detection, stable event identity, and reliable forwarding. A valid `state`
+response is an in-memory observation baseline; it is not a server event and
+must not be persisted or forwarded as a timer tick. Invalid protocol input must
+be rejected without replacing the last valid baseline or stopping the Worker.
+The Agent does not own persistence business rules, analytics, Notion behavior,
+or other external integrations.
 
 The Server is the system of record and owns authentication, deduplication, persistence, application logic, and integrations. `Pomotroid.Contracts` defines the stable, transport-neutral event boundary shared by both processes without depending on their infrastructure.
 
