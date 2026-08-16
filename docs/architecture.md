@@ -16,6 +16,10 @@ Agent and Server use the built-in `Microsoft.Extensions.DependencyInjection` con
 
 The provider may be reconsidered only when a concrete requirement cannot be met by the built-in container. Business code uses constructor injection and must not use `IServiceProvider` as a service locator.
 
+## Persistence and ORM
+
+`Pomotroid.Server` will use Entity Framework Core with PostgreSQL for persistence and server-side deduplication data. Persistence remains a Server responsibility; `Pomotroid.Agent` and `Pomotroid.Contracts` must not depend on Entity Framework Core. The schema and migration strategy will be selected when server persistence is implemented.
+
 ## Proposed event flow
 
 1. Pomotroid sends frequent raw state snapshots to its local WebSocket.
@@ -31,7 +35,7 @@ Raw state snapshots are source-specific observations, not shared domain events. 
 
 The target is **at-least-once delivery plus idempotent server processing**. Network errors and ambiguous acknowledgements mean the Agent may send an event more than once. Stable IDs and a durable server-side deduplication record must make this safe.
 
-Initially, transition logging can be developed without remote delivery. A later Agent milestone may add a lightweight durable outbox, likely SQLite: persist an event before sending, retain it through process or network failures, and remove or mark it delivered only after acknowledgement. This is proposed, not implemented; schema and retention details should wait for concrete requirements.
+Initially, transition logging can be developed without remote delivery. A later Agent milestone will add a lightweight durable outbox backed by a file-based SQLite database. Its database file will be stored in the same application-data directory as Pomotroid. The Agent will persist an event before sending, retain it through process or network failures, and remove or mark it delivered only after acknowledgement. This is planned, not implemented; schema and retention details should wait for concrete requirements.
 
 Cancellation, reconnect behavior, retry backoff, malformed input, duplicate events, and restart recovery must be testable. Retries should be bounded/backed off so outages do not create tight loops or log floods.
 

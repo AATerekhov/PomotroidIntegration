@@ -37,7 +37,7 @@ flowchart LR
 
 - **Pomotroid.Agent** — .NET 10 Windows Worker Service with a registered `ClientWebSocket`-based Pomotroid client. The Worker does not consume it yet. State observation, lifecycle transition detection, stable event IDs, and eventual retry through a durable local outbox remain planned. It must not send every timer tick.
 - **Pomotroid.Contracts** — .NET 10 class library skeleton for transport-neutral shared event contracts. It must contain neither infrastructure nor integration-specific business logic.
-- **Pomotroid.Server** — .NET 10 ASP.NET Core application skeleton for Ubuntu 24.04. It is planned to authenticate Agent requests, deduplicate and persist events, run business logic, and own Notion and future integrations.
+- **Pomotroid.Server** — .NET 10 ASP.NET Core application skeleton for Ubuntu 24.04. It is planned to authenticate Agent requests, deduplicate and persist events in PostgreSQL through Entity Framework Core, run business logic, and own Notion and future integrations.
 
 Agent and Server use the built-in `Microsoft.Extensions.DependencyInjection` container. Functional modules expose focused `Add{ModuleName}` extension methods on `IServiceCollection`; Contracts remains independent of the IoC container.
 
@@ -49,7 +49,7 @@ More detail is in [docs/architecture.md](docs/architecture.md). The selected Git
 2. **Local observation:** Pomotroid -> `ClientWebSocket` -> Agent -> deserialize state -> log meaningful transitions. No Server or Notion work is required for this milestone.
 3. **Shared event boundary:** define stable event contracts and transition behavior with tests.
 4. **Server ingestion:** authenticated HTTPS API, deduplication, persistence, and idempotent processing.
-5. **Reliable delivery:** Agent retry policy and lightweight durable local outbox, likely SQLite.
+5. **Reliable delivery:** Agent retry policy and lightweight durable local outbox backed by a file-based SQLite database in Pomotroid's application-data directory.
 6. **Integrations:** Notion first; other server-side integrations only as requirements emerge.
 
 Milestone 2 is **partially implemented**: the typed WebSocket transport exists, but the Worker observation loop and transition logging do not. Milestones 3-6 are **not implemented**.
