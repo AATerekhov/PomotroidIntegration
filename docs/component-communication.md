@@ -22,7 +22,7 @@ flowchart TB
             Detector -->|"Domain event<br/>with stable ID"| Outbox
         end
 
-        Pomotroid -->|"WebSocket<br/>ws://127.0.0.1:1314"| Client
+        Pomotroid -->|"WebSocket<br/>ws://127.0.0.1:1314/ws"| Client
     end
 
     subgraph Ubuntu["Ubuntu 24.04 VM"]

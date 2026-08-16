@@ -6,7 +6,7 @@ PomotroidIntegration is a .NET 10 integration that will turn local [Pomotroid](h
 
 ## The problem
 
-Pomotroid publishes its live timer state through a WebSocket at `ws://127.0.0.1:1314`. Because that endpoint listens on loopback, an application on a remote Ubuntu VM cannot connect to it. A small Agent must run on the same Windows workstation, translate frequent raw state updates into meaningful events, and send those events to a central Server.
+Pomotroid publishes its live timer state through a WebSocket at `ws://127.0.0.1:1314/ws`. Because that endpoint listens on loopback, an application on a remote Ubuntu VM cannot connect to it. A small Agent must run on the same Windows workstation, translate frequent raw state updates into meaningful events, and send those events to a central Server.
 
 The Windows component stays deliberately thin. Centralizing persistence, business rules, and external integrations on the Ubuntu VM makes them easier to operate, secure, extend, and back up without coupling them to a particular desktop session.
 
@@ -17,7 +17,7 @@ flowchart LR
     subgraph Windows["Windows workstation"]
         P["Pomotroid\nexternal application"]
         A["Pomotroid.Agent\n.NET 10 Worker Service"]
-        P -->|"WebSocket\nlocalhost:1314"| A
+        P -->|"WebSocket\nlocalhost:1314/ws"| A
     end
 
     C["Pomotroid.Contracts\nshared event DTOs"]
@@ -68,7 +68,7 @@ No credentials are needed for the current Agent logging and local-observation st
 ### Agent configuration
 
 The Agent reads its `POMOTROID_WEBSOCKET_ENDPOINT` setting from
-`appsettings.json`; it defaults to `ws://127.0.0.1:1314`. The same environment
+`appsettings.json`; it defaults to `ws://127.0.0.1:1314/ws`. The same environment
 variable overrides the file setting when a different local Pomotroid WebSocket
 endpoint is needed.
 

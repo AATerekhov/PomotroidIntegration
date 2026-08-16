@@ -2,7 +2,7 @@
 
 ## Purpose and architecture
 
-PomotroidIntegration connects the external Pomotroid desktop timer to server-side persistence and integrations. The system is split because Pomotroid exposes state only at `ws://127.0.0.1:1314` on its Windows host:
+PomotroidIntegration connects the external Pomotroid desktop timer to server-side persistence and integrations. The system is split because Pomotroid exposes state only at `ws://127.0.0.1:1314/ws` on its Windows host:
 
 - `Pomotroid.Agent`: .NET 10 Worker Service on Windows. Reads local Pomotroid state, derives meaningful lifecycle events, assigns stable event IDs, and sends events to the server over outbound HTTPS. It should eventually retry and buffer events durably.
 - `Pomotroid.Contracts`: .NET 10 class library with transport-neutral shared contracts and event DTOs. Keep it free of infrastructure and business-application dependencies.
