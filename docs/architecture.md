@@ -10,8 +10,11 @@ The Agent owns only edge concerns: local WebSocket connectivity, raw-message
 parsing, `getState` baseline acquisition and validation, lifecycle transition
 detection, stable event identity, and reliable forwarding. A valid `state`
 response is an in-memory observation baseline; it is not a server event and
-must not be persisted or forwarded as a timer tick. Invalid protocol input must
-be rejected without replacing the last valid baseline or stopping the Worker.
+must not be persisted or forwarded as a timer tick. The implemented baseline is
+process-local, is marked unsynchronized on connect and disconnect, and becomes
+usable only after a valid `state` response for the current connection. Invalid
+protocol input is rejected without replacing the last valid baseline or
+stopping the Worker.
 The Agent does not own persistence business rules, analytics, Notion behavior,
 or other external integrations.
 

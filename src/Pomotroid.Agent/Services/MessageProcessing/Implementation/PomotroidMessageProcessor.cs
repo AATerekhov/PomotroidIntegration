@@ -1,12 +1,15 @@
 using Pomotroid.Agent.Messages;
 using Pomotroid.Agent.Services.MessageProcessing;
+using Pomotroid.Agent.Services.TimerStateBaseline;
 
 namespace Pomotroid.Agent.Services.MessageProcessing.Implementation;
 
 /// <summary>
 /// Dispatches Pomotroid protocol messages by their concrete type.
 /// </summary>
-public sealed class PomotroidMessageProcessor(ILogger<PomotroidMessageProcessor> logger)
+public sealed class PomotroidMessageProcessor(
+    IStateMessageHandler stateMessageHandler,
+    ILogger<PomotroidMessageProcessor> logger)
     : IPomotroidMessageProcessor
 {
     public void Process(PomotroidMessage message)
@@ -17,10 +20,7 @@ public sealed class PomotroidMessageProcessor(ILogger<PomotroidMessageProcessor>
         {
             StateMessage state => () =>
             {
-                logger.LogDebug(
-                    "Received Pomotroid state: round {RoundType}, elapsed {ElapsedSeconds} seconds.",
-                    state.Payload.RoundType,
-                    state.Payload.ElapsedSeconds);
+                stateMessageHandler.Handle(state);
             },
             StartedMessage started => () =>
             {
@@ -58,8 +58,9 @@ public sealed class PomotroidMessageProcessor(ILogger<PomotroidMessageProcessor>
             {
                 logger.LogDebug("Received a Pomotroid state request.");
             },
-            _ => () => throw new NotSupportedException(
-                $"Unsupported Pomotroid message type: {message.GetType().Name}.")
+            _ => () => logger.LogWarning(
+                "Ignoring unsupported Pomotroid message type {MessageType}.",
+                message.GetType().Name)
         };
 
         handler();

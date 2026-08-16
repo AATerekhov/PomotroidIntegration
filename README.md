@@ -2,7 +2,7 @@
 
 PomotroidIntegration is a .NET 10 integration that will turn local [Pomotroid](https://github.com/Splode/pomotroid) timer state into reliable server-side events for persistence, Notion, and future services.
 
-> **Status:** the .NET 10 solution and the Agent, Contracts, and Server project skeletons exist. Agent connects through a typed Pomotroid WebSocket client, dispatches received messages by type, and writes operational logs to the Pomotroid application-data folder; lifecycle transition detection, delivery, persistence, authentication, and external integrations are not implemented.
+> **Status:** the .NET 10 solution and the Agent, Contracts, and Server project skeletons exist. Agent connects through a typed Pomotroid WebSocket client, requests and validates an in-memory `getState` baseline after every connection, dispatches received messages by type, and writes operational logs to the Pomotroid application-data folder; lifecycle transition detection, delivery, persistence, authentication, and external integrations are not implemented.
 
 ## The problem
 
@@ -41,18 +41,27 @@ flowchart LR
 
 Agent and Server use the built-in `Microsoft.Extensions.DependencyInjection` container. Functional modules expose focused `Add{ModuleName}` extension methods on `IServiceCollection`; Contracts remains independent of the IoC container.
 
+### Dependency-injection convention
+
+Keep a DI module's public contracts (for example, `I…` interfaces) at the
+module root. Put concrete implementations registered with DI in that module's
+`Implementation/` subdirectory and matching `.Implementation` namespace.
+Register those abstractions and implementations only in the module's focused
+`Add{ModuleName}` extension method or the application composition root. Do not
+use service location or construct a `ServiceProvider` during registration.
+
 More detail is in [docs/architecture.md](docs/architecture.md). The selected GitHub Actions and manual delivery approach is recorded in [docs/ci-and-delivery.md](docs/ci-and-delivery.md).
 
 ## Planned milestones
 
 1. **Repository context and project skeletons (current):** .NET 10 solution, Agent, Contracts, Server, documentation, and safe ignore rules.
-2. **Local observation:** Pomotroid -> `ClientWebSocket` -> Agent -> deserialize state -> log meaningful transitions. No Server or Notion work is required for this milestone.
+2. **Local observation:** Pomotroid -> `ClientWebSocket` -> Agent -> deserialize and validate `getState` baseline -> later log meaningful transitions. No Server or Notion work is required for this milestone.
 3. **Shared event boundary:** define stable event contracts and transition behavior with tests.
 4. **Server ingestion:** authenticated HTTPS API, deduplication, persistence, and idempotent processing.
 5. **Reliable delivery:** Agent retry policy and lightweight durable local outbox backed by a file-based SQLite database in Pomotroid's application-data directory.
 6. **Integrations:** Notion first; other server-side integrations only as requirements emerge.
 
-Milestone 2 is **partially implemented**: the typed WebSocket transport, message-listening loop, and type-specific protocol-message dispatch exist; lifecycle transition detection and transition logging do not. Milestones 3-6 are **not implemented**.
+Milestone 2 is **partially implemented**: the typed WebSocket transport, message-listening loop, type-specific protocol-message dispatch, and validated process-local `getState` baseline exist. Lifecycle transition detection and transition logging do not. Milestones 3-6 are **not implemented**.
 
 ## Local development
 
@@ -98,7 +107,7 @@ dotnet build
 dotnet test
 ```
 
-The test command will become meaningful after the planned test projects are added.
+The Agent test project validates timer-state invariants and the `getState` baseline lifecycle with a fake WebSocket client; it does not require a running Pomotroid process.
 
 ## Repository structure
 
@@ -109,8 +118,7 @@ PomotroidIntegration/
 |   |-- Pomotroid.Contracts/
 |   `-- Pomotroid.Server/
 |-- tests/
-|   |-- Pomotroid.Agent.Tests/
-|   `-- Pomotroid.Server.Tests/
+|   `-- Pomotroid.Agent.Tests/
 |-- docs/
 |   |-- architecture.md
 |   `-- ci-and-delivery.md
@@ -118,7 +126,7 @@ PomotroidIntegration/
 `-- README.md
 ```
 
-The `src/` projects are present. The `tests/` projects are planned and not currently present.
+The `src/` projects and the focused Agent test project are present. Server tests are planned.
 
 ## Security and reliability principles
 
