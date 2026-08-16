@@ -53,8 +53,12 @@ R2, R5, R6, R7, R8, and R9 from the parent specification.
 
 ## Verification
 
-Before completion: run the relevant handler/unit tests and the affected build;
-record exact commands and results here.
+Implemented with the singleton `ITimerStateBaseline` and `IStateMessageHandler`
+services registered by `AddPomotroidMessageListening`.
+
+`dotnet build PomotroidIntegration.sln --no-restore` passed with 0 warnings and
+0 errors; `dotnet test PomotroidIntegration.sln --no-build --no-restore` passed:
+11 tests, 0 failures (2026-08-16).
 
 ## Traceability
 

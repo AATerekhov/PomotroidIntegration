@@ -5,32 +5,33 @@
   "mirrorLanguages": [],
   "archiveRoot": "archive",
   "nextTrack": 2,
-  "activeTracks": [
+  "activeTracks": [],
+  "archivedTracks": [
     {
       "track": 1,
       "name": "get-state-validation",
       "title": "GetState Handler and Timer State Validation",
-      "path": "track-01-get-state-validation",
-      "status": "approved",
+      "path": "archive/2026-08-16-track-01-get-state-validation",
+      "status": "implemented",
       "lastTask": 3,
       "tasks": [
         {
           "task": 1,
           "path": "001-state-validation-contract.md",
-          "status": "open"
+          "status": "complete"
         },
         {
           "task": 2,
           "path": "002-get-state-handler.md",
-          "status": "open"
+          "status": "complete"
         },
         {
           "task": 3,
           "path": "003-worker-integration-tests.md",
-          "status": "open"
+          "status": "complete"
         }
-      ]
+      ],
+      "archivedAt": "2026-08-16"
     }
-  ],
-  "archivedTracks": []
+  ]
 }

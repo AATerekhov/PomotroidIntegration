@@ -54,8 +54,14 @@ R1 and R5–R9 from the parent specification.
 
 ## Verification
 
-Before completion: run focused Agent tests, then `dotnet build` and `dotnet
-test`; record exact commands and results here.
+Implemented Worker connection lifecycle handling with a one-second reconnect
+delay and cancellation-aware receive/send operations. Focused fake-client tests
+cover `getState`, accepted baseline handling, disconnect/reconnect invalidation,
+and cancellation through `StopAsync`.
+
+`dotnet build PomotroidIntegration.sln --no-restore` passed with 0 warnings and
+0 errors; `dotnet test PomotroidIntegration.sln --no-build --no-restore` passed:
+11 tests, 0 failures (2026-08-16).
 
 ## Traceability
 

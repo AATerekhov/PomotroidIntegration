@@ -5,17 +5,17 @@
 Read [SPEC.md](SPEC.md) before adding or implementing tasks.
 
 <!-- workflow-status -->
-Track status: **Approved for implementation**.
+Track status: **Implemented**.
 
 ## Tasks
 
 <!-- workflow-task-list -->
 
-- [ ] `001-state-validation-contract.md`
+- [x] `001-state-validation-contract.md`
 
-- [ ] `002-get-state-handler.md`
+- [x] `002-get-state-handler.md`
 
-- [ ] `003-worker-integration-tests.md`
+- [x] `003-worker-integration-tests.md`
 
 ## Execution Notes
 

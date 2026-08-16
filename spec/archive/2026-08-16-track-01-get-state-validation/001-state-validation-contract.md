@@ -44,8 +44,11 @@ R2, R3, R4, and R5 from the parent specification.
 
 ## Verification
 
-Before completion: run the focused unit-test project and record its command and
-result here. Run the solution build if the test project depends on it.
+Implemented in `Pomotroid.Agent.Services.TimerStateValidation`.
+
+`dotnet test PomotroidIntegration.sln --no-build --no-restore` passed: 11
+tests, 0 failures (2026-08-16). The tests cover a representative valid state,
+each duration/count/flag invariant, and empty or whitespace round-type values.
 
 ## Traceability
 

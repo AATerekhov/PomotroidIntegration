@@ -5,7 +5,7 @@
 
 <!-- workflow-status -->
 
-**Approved for implementation.**
+**Implemented.**
 
 ## Problem and Context
 
