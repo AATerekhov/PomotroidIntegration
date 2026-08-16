@@ -2,7 +2,7 @@
 
 PomotroidIntegration is a .NET 10 integration that will turn local [Pomotroid](https://github.com/Splode/pomotroid) timer state into reliable server-side events for persistence, Notion, and future services.
 
-> **Status:** the .NET 10 solution and the Agent, Contracts, and Server project skeletons exist. Pomotroid connectivity, event processing, delivery, persistence, authentication, and external integrations are not implemented.
+> **Status:** the .NET 10 solution and the Agent, Contracts, and Server project skeletons exist. Agent contains a typed Pomotroid WebSocket client and its DI registration; Worker orchestration, event processing, delivery, persistence, authentication, and external integrations are not implemented.
 
 ## The problem
 
@@ -35,7 +35,7 @@ flowchart LR
     C -.->|"referenced by"| S
 ```
 
-- **Pomotroid.Agent** — .NET 10 Windows Worker Service skeleton. It is planned to connect to the local WebSocket, deserialize state, detect meaningful lifecycle transitions, give events stable IDs, and eventually retry delivery using a durable local outbox. It must not send every timer tick.
+- **Pomotroid.Agent** — .NET 10 Windows Worker Service with a registered `ClientWebSocket`-based Pomotroid client. The Worker does not consume it yet. State observation, lifecycle transition detection, stable event IDs, and eventual retry through a durable local outbox remain planned. It must not send every timer tick.
 - **Pomotroid.Contracts** — .NET 10 class library skeleton for transport-neutral shared event contracts. It must contain neither infrastructure nor integration-specific business logic.
 - **Pomotroid.Server** — .NET 10 ASP.NET Core application skeleton for Ubuntu 24.04. It is planned to authenticate Agent requests, deduplicate and persist events, run business logic, and own Notion and future integrations.
 
@@ -52,7 +52,7 @@ More detail is in [docs/architecture.md](docs/architecture.md). The selected Git
 5. **Reliable delivery:** Agent retry policy and lightweight durable local outbox, likely SQLite.
 6. **Integrations:** Notion first; other server-side integrations only as requirements emerge.
 
-Milestones 2-6 are **not implemented**.
+Milestone 2 is **partially implemented**: the typed WebSocket transport exists, but the Worker observation loop and transition logging do not. Milestones 3-6 are **not implemented**.
 
 ## Local development
 
