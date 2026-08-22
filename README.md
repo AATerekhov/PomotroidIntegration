@@ -31,7 +31,8 @@ The complete current and target architecture is in
 | [AGENTS.md](AGENTS.md) | Operating instructions for coding agents |
 | [docs/ARD.md](docs/ARD.md) | Canonical architecture reference and implementation state |
 | [docs/adr](docs/adr/README.md) | Immutable architecture decision records |
-| [spec/README.md](spec/README.md) | Specification workflow, active tracks, and verification evidence |
+| [.agents/skills/manage-project-harness](.agents/skills/manage-project-harness/SKILL.md) | Version-controlled lifecycle, gates, planning, and validation workflow |
+| [spec/README.md](spec/README.md) | Active tracks, execution plans, task state, and verification evidence |
 | `README.md` | Human entry point, setup, and current status |
 
 Architecture overviews, component diagrams, persistence boundaries, and
@@ -81,6 +82,8 @@ PomotroidIntegration/
 |-- docs/
 |   |-- ARD.md
 |   `-- adr/
+|-- .agents/
+|   `-- skills/manage-project-harness/
 |-- spec/
 |-- AGENTS.md
 `-- README.md

@@ -15,7 +15,10 @@ Before changing files, read in this order:
    verification expectations.
 4. Relevant Accepted records from `docs/adr/`.
 5. `spec/spec-state.json` and the relevant active `SPEC.md` or task files.
-6. Affected project files, source, and nearby tests.
+6. `.agents/skills/manage-project-harness/SKILL.md` when the request changes
+   backlog, tracks, task state, execution planning, architecture gates, or
+   workflow structure.
+7. Affected project files, source, and nearby tests.
 
 If these sources disagree, do not guess. Reconcile the conflict in the same
 change or request a decision when intent is unclear. Code and tests establish
@@ -32,6 +35,7 @@ tests/               component tests
 docs/ARD.md           canonical architecture reference
 docs/adr/             immutable architecture decision records
 spec/                 specification workflow and traceable tasks
+.agents/skills/       version-controlled repository workflow
 README.md             human entry point and current status
 ```
 
@@ -78,7 +82,10 @@ add or supersede a focused ADR instead.
 - Update `docs/ARD.md` when architecture or implementation state changes.
 - Add an ADR for a consequential choice; supersede rather than rewrite an
   Accepted record.
-- Use the `manage-spec-workflow` process for structural changes under `spec/`.
+- Use `$manage-project-harness` for structural changes under `spec/`, track
+  planning, task state, and architecture gates.
+- Keep dependency waves and recommended agent concurrency in the track
+  `README.md`; do not create a separate `PLAN.md`.
 
 ### Verify
 
@@ -88,7 +95,7 @@ add or supersede a focused ADR instead.
 | Agent | `dotnet build PomotroidIntegration.sln` and `dotnet test tests/Pomotroid.Agent.Tests/Pomotroid.Agent.Tests.csproj` |
 | Contracts | Solution build and tests for every affected implemented consumer |
 | Server | Solution build and relevant Server tests; add a test project with the first testable behavior |
-| Specification structure | `manage-spec-workflow` validation |
+| Harness structure | `python -B .agents/skills/manage-project-harness/scripts/harness_workflow.py validate .` |
 
 Broaden verification for cross-component, persistence, authentication, or
 delivery changes. Report failed or skipped checks and their impact.

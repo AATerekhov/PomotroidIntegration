@@ -1,0 +1,6 @@
+interface:
+  display_name: "Project Harness"
+  short_description: "Plan and run traceable repository delivery"
+  default_prompt: "Use $manage-project-harness to inspect the repository workflow and perform the requested governed change."
+policy:
+  allow_implicit_invocation: true

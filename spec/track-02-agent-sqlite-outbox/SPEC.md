@@ -1,5 +1,6 @@
 # SPEC: Agent SQLite Durable Outbox Processing
 
+<!-- manage-project-harness:v2 -->
 
 ## Status
 

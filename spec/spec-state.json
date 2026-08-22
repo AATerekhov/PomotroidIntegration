@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "root": "spec",
   "canonicalLanguage": "en",
   "mirrorLanguages": [],
@@ -13,7 +13,19 @@
       "path": "track-02-agent-sqlite-outbox",
       "status": "draft",
       "lastTask": 0,
-      "tasks": []
+      "tasks": [],
+      "architecture": {
+        "impact": "adr",
+        "records": [
+          "docs/adr/0008-use-sqlite-ef-core-agent-outbox.md"
+        ]
+      },
+      "plan": {
+        "generated": false,
+        "availableAgents": 1,
+        "recommendedConcurrency": 1,
+        "waves": []
+      }
     }
   ],
   "archivedTracks": [
@@ -43,5 +55,10 @@
       ],
       "archivedAt": "2026-08-16"
     }
-  ]
+  ],
+  "harness": {
+    "agents": "AGENTS.md",
+    "architecture": "docs/ARD.md",
+    "adrRoot": "docs/adr"
+  }
 }

@@ -292,7 +292,7 @@ record.
 | Agent | Solution build and `Pomotroid.Agent.Tests` |
 | Contracts | Solution build and tests for every affected implemented consumer |
 | Server | Solution build and relevant Server tests; create a test project with the first testable behavior |
-| Specification structure | `manage-spec-workflow` validation |
+| Harness structure | `python -B .agents/skills/manage-project-harness/scripts/harness_workflow.py validate .` |
 | Persistence | Real-provider integration tests and reproducible migrations |
 | Delivery semantics | Retry, restart, cancellation, acknowledgement, and duplicate-ingestion tests |
 

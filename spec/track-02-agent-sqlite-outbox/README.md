@@ -1,6 +1,6 @@
 # Track 02: Agent SQLite Durable Outbox Processing
 
-<!-- manage-spec-workflow:v1 -->
+<!-- manage-project-harness:v2 -->
 
 Define the durable local outbox required for at-least-once delivery from the
 Windows Agent. Read [SPEC.md](SPEC.md) before adding or implementing tasks.
@@ -12,7 +12,13 @@ Track status: **Draft**.
 
 <!-- workflow-task-list -->
 
-No implementation tasks may be added while this specification is Draft.
+No tasks may be added while this specification is Draft.
+
+## Execution Plan
+
+<!-- harness-execution-plan:start -->
+Planning is unavailable until tasks exist.
+<!-- harness-execution-plan:end -->
 
 ## Execution Notes
 

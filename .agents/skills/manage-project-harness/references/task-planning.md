@@ -1,0 +1,35 @@
+# Task Planning
+
+## Decomposition
+
+Create tasks only after the track enters Research or Approved. Each task must
+have a bounded deliverable, exclusions, traceability, declared verification,
+dependencies, work areas, concurrency class, and role.
+
+Research tracks accept only `research` tasks. Approved tracks may use:
+
+- `implementation` for product changes;
+- `verification` for independent or cross-cutting evidence;
+- `integration` for final composition and reconciliation;
+- `research` for a bounded uncertainty inside the approved scope.
+
+## Dependency and concurrency metadata
+
+- `dependsOn`: earlier task numbers that must be complete before start.
+- `workAreas`: repository-relative files, directories, or logical scopes likely
+  to be changed.
+- `concurrency`: `isolated`, `shared-files`, `integration`, or `research`.
+- `role`: `implementation`, `verification`, `integration`, or `research`.
+
+Use `repository` as a conservative work area when the scope is not yet known.
+Do not mark work isolated merely to increase concurrency.
+
+## Execution planning
+
+`plan-track` validates the dependency DAG, rejects cycles, prevents tasks from
+depending on later tasks, and groups tasks into waves. Tasks with overlapping
+work areas are serialized. Integration tasks are serialized after their
+dependencies. The available-agent count is a cap, not a target.
+
+The generated track README plan is the project plan. Do not add `PLAN.md`
+unless the repository explicitly adopts a different convention.
