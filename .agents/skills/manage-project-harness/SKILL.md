@@ -38,8 +38,11 @@ requirements, decisions, implementation, and verification evidence directly.
 
 - `SPEC.md` owns scope, requirements, constraints, and acceptance criteria.
 - An Accepted ADR constrains direction; supersede it instead of rewriting it.
+- ADRs contain decision state only; mutable implementation state belongs in the
+  ARD.
 - A track cannot become Approved until its architecture impact is classified
-  and every governing ADR is Accepted.
+  every governing ADR is Accepted, and every declared prerequisite track is
+  Implemented.
 - One task lives in one numbered file and has declared dependencies, work
   areas, concurrency class, role, and verification.
 - `plan-track` calculates a dependency-safe execution plan; it does not launch
@@ -58,9 +61,9 @@ python .agents/skills/manage-project-harness/scripts/harness_workflow.py --help
 ```
 
 The helper supports initialization, v1-to-v2 migration, validation, backlog
-capture, track creation and status changes, architecture classification, task
-creation, dependency planning, task start/block/complete transitions, backlog
-promotion, and archive operations.
+capture, track creation, inter-track prerequisite management and status
+changes, architecture classification, task creation, dependency planning, task
+start/block/complete transitions, backlog promotion, and archive operations.
 
 Always run `validate` after structural operations. While changing this skill,
 also run the Skill Creator `quick_validate.py` and exercise the changed helper

@@ -2,7 +2,6 @@
 
 - Status: Accepted
 - Date: 2026-08-22
-- Implementation: Implemented
 
 ## Context
 
@@ -16,26 +15,27 @@ binding, implemented, or merely proposed.
 ## Decision
 
 Record consequential architectural choices as numbered Markdown ADRs under
-`docs/adr/`. Each ADR has a decision `Status` and a separate `Implementation`
-state. `docs/ARD.md` describes the current and target system, while
-specifications define approved delivery scope.
+`docs/adr/`. Each ADR has a decision `Status`. `docs/ARD.md` alone describes
+current and target implementation state, while specifications define approved
+delivery scope.
 
 Accepted ADR text is historical and is not rewritten when the decision changes.
-A new ADR supersedes the old one. Typos, related links, status, and
-implementation state may be updated without changing the original decision.
+A new ADR supersedes the old one. Typos, related links, and decision status may
+be updated without changing the original decision.
 
 ## Consequences
 
 ### Positive
 
 - Decisions have a stable, searchable history and explicit lifecycle.
-- Accepted-but-planned work is distinguishable from implemented behavior.
+- Decision history remains separate from mutable implementation state in the
+  ARD.
 - Specifications can reference decisions without duplicating their rationale.
 
 ### Negative
 
 - Consequential changes require an additional small document and index update.
-- Maintainers must keep ADR implementation states and architecture links
+- Maintainers must keep ARD implementation state and architecture links
   synchronized with repository reality.
 
 ## Alternatives considered

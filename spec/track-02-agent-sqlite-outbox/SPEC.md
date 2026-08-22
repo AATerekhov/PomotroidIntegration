@@ -188,8 +188,17 @@ beyond at-least-once semantics.
 
 ## Traceability
 
-Architecture source: `docs/ARD.md` (reliability model, persistence boundaries,
-target flow, and proposed local durable outbox).
+Architecture source: [Architecture Reference Document](../../docs/ARD.md)
+(reliability model, persistence boundaries, target flow, and proposed local
+durable outbox).
+
+Governing proposal: [ADR 0008 — Use SQLite and EF Core for the Agent
+outbox](../../docs/adr/0008-use-sqlite-ef-core-agent-outbox.md).
+
+Prerequisite: [Track 03 — Lifecycle State Machine and Shared Event
+Contracts](../track-03-lifecycle-events-contracts/SPEC.md) must be Implemented
+before this track may become Approved. The Server acknowledgement contract is
+a separate unresolved approval gate and is not satisfied by Track 03.
 
 Product source: user request of 2026-08-16 to implement Agent outbox processing
 with EF Core and SQLite.

@@ -2,7 +2,6 @@
 
 - Status: Accepted
 - Date: 2026-08-09
-- Implementation: Planned
 
 ## Context
 

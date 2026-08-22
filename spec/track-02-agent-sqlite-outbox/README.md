@@ -22,7 +22,9 @@ Planning is unavailable until tasks exist.
 
 ## Execution Notes
 
-This track depends on a settled shared event contract and a concrete Server
-acknowledgement contract. It changes the current planned persistence boundary
-by introducing EF Core only for the Agent's delivery buffer; it must not turn
-the Agent into a business-data store or move Server responsibilities locally.
+This track formally depends on implemented lifecycle and shared event contracts
+from [Track 03](../track-03-lifecycle-events-contracts/SPEC.md), plus a concrete
+Server acknowledgement contract that remains unresolved. It changes the
+current planned persistence boundary by introducing EF Core only for the
+Agent's delivery buffer; it must not turn the Agent into a business-data store
+or move Server responsibilities locally.

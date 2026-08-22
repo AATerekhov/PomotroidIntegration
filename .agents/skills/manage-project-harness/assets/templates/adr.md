@@ -1,8 +1,7 @@
 # ADR {{NUMBER}}: {{TITLE}}
 
-## Status
-
-Proposed.
+- Status: Proposed
+- Date: YYYY-MM-DD
 
 ## Context
 

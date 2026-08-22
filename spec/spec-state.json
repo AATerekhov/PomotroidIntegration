@@ -4,7 +4,7 @@
   "canonicalLanguage": "en",
   "mirrorLanguages": [],
   "archiveRoot": "archive",
-  "nextTrack": 3,
+  "nextTrack": 4,
   "activeTracks": [
     {
       "track": 2,
@@ -12,6 +12,9 @@
       "title": "Agent SQLite Durable Outbox Processing",
       "path": "track-02-agent-sqlite-outbox",
       "status": "draft",
+      "dependsOnTracks": [
+        3
+      ],
       "lastTask": 0,
       "tasks": [],
       "architecture": {
@@ -26,6 +29,29 @@
         "recommendedConcurrency": 1,
         "waves": []
       }
+    },
+    {
+      "track": 3,
+      "name": "lifecycle-events-contracts",
+      "title": "Lifecycle State Machine and Shared Event Contracts",
+      "path": "track-03-lifecycle-events-contracts",
+      "status": "draft",
+      "dependsOnTracks": [],
+      "architecture": {
+        "impact": "adr",
+        "records": [
+          "docs/adr/0003-use-domain-events-as-integration-boundary.md",
+          "docs/adr/0004-use-at-least-once-delivery.md"
+        ]
+      },
+      "plan": {
+        "generated": false,
+        "availableAgents": 1,
+        "recommendedConcurrency": 1,
+        "waves": []
+      },
+      "lastTask": 0,
+      "tasks": []
     }
   ],
   "archivedTracks": [
@@ -59,6 +85,11 @@
   "harness": {
     "agents": "AGENTS.md",
     "architecture": "docs/ARD.md",
-    "adrRoot": "docs/adr"
+    "adrRoot": "docs/adr",
+    "retiredArchitectureDocuments": [
+      "docs/architecture.md",
+      "docs/component-communication.md",
+      "docs/ci-and-delivery.md"
+    ]
   }
 }

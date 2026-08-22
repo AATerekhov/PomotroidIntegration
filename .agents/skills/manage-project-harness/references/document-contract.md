@@ -13,6 +13,10 @@
 | Track `README.md` | Task index, execution waves, concurrency, integration guardrails | Requirements duplicated from SPEC |
 | Code and tests | Current observable implementation | Planned claims not yet implemented |
 
+ADR records contain decision status and historical rationale only. Mutable
+implementation state belongs in the ARD. The validator rejects an
+`Implementation` metadata field or section in a numbered ADR.
+
 ## Precedence and conflicts
 
 Code and tests establish current behavior. Accepted ADRs constrain architectural

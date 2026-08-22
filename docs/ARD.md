@@ -210,9 +210,11 @@ the resolved Agent data directory and would contain stable event identity,
 canonical payload bytes, attempt scheduling, and delivery state only. See
 [ADR 0008](adr/0008-use-sqlite-ef-core-agent-outbox.md).
 
-The proposal remains blocked from implementation while
-`spec/track-02-agent-sqlite-outbox/SPEC.md` is Draft. Before approval, the
-project must define:
+The proposal remains blocked from implementation while [Track 02](../spec/track-02-agent-sqlite-outbox/SPEC.md)
+is Draft. Track 02 formally depends on [Track 03](../spec/track-03-lifecycle-events-contracts/SPEC.md),
+which must first implement the lifecycle state machine and shared event
+contracts. That dependency does not resolve the separate Server
+acknowledgement gate. Before Track 02 approval, the project must define:
 
 - the exact positive Server acknowledgement;
 - retryable and permanent outcomes;
@@ -247,6 +249,16 @@ and Server business data must never be stored in the outbox.
 
 Steps 1-7 of target delivery are not implemented. Step 3 is additionally
 Proposed rather than Accepted.
+
+## Delivery tracks
+
+- [Track 03 — Lifecycle State Machine and Shared Event Contracts](../spec/track-03-lifecycle-events-contracts/SPEC.md)
+  is Draft. It owns transition rules, stable event creation, and the shared
+  contract boundary; it does not own persistence or remote delivery.
+- [Track 02 — Agent SQLite Durable Outbox Processing](../spec/track-02-agent-sqlite-outbox/SPEC.md)
+  is Draft and declares Track 03 as a prerequisite. It remains additionally
+  blocked on exact Server acknowledgement semantics and the unresolved
+  operational decisions listed above.
 
 ## Local files and observability
 

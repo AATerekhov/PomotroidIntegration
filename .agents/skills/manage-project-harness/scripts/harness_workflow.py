@@ -10,6 +10,7 @@ import shutil
 import sys
 from datetime import date
 from pathlib import Path
+from urllib.parse import unquote
 
 
 SCHEMA_VERSION = 2
@@ -25,6 +26,14 @@ ARCHITECTURE_IMPACTS = {"review-required", "none", "ard", "adr"}
 TASK_STATUSES = {"open", "ready", "in-progress", "blocked", "complete"}
 CONCURRENCY_CLASSES = {"isolated", "shared-files", "integration", "research"}
 TASK_ROLES = {"implementation", "verification", "integration", "research"}
+ADR_STATUSES = {"proposed", "accepted", "deprecated", "superseded"}
+ADR_REQUIRED_HEADINGS = {
+    "Context",
+    "Consequences",
+    "Alternatives considered",
+    "Verification",
+    "Related documents",
+}
 STATUS_LABELS = {
     "draft": "Draft",
     "research": "Research",
@@ -60,6 +69,7 @@ TASK_HEADINGS = [
 TRACK_RE = re.compile(r"track-(\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)")
 NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 LANG_RE = re.compile(r"[a-z]{2}(?:-[A-Z]{2})?")
+ADR_FILE_RE = re.compile(r"(\d{4})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md")
 TEMPLATES = Path(__file__).resolve().parent.parent / "assets" / "templates"
 
 
@@ -159,6 +169,112 @@ def verification_is_meaningful(path: Path) -> bool:
     return body_is_meaningful(section_body(read_text(path), "Verification"))
 
 
+def adr_status(text: str) -> str | None:
+    match = re.search(r"^- Status:\s*([^\n]+?)\s*$", text, re.MULTILINE | re.IGNORECASE)
+    if match:
+        return match.group(1).strip().strip(".*").lower()
+    body = section_body(text, "Status")
+    return body.splitlines()[0].strip().strip(".*").lower() if body else None
+
+
+def local_markdown_links(path: Path) -> list[tuple[str, Path]]:
+    links: list[tuple[str, Path]] = []
+    text = read_text(path)
+    for match in re.finditer(r"!?\[[^\]]*\]\(([^)]+)\)", text):
+        destination = match.group(1).strip()
+        if destination.startswith("<") and ">" in destination:
+            target = destination[1:destination.index(">")]
+        else:
+            target = destination.split()[0]
+        target = unquote(target).split("#", 1)[0]
+        if not target or "{{" in target or re.match(r"^[a-z][a-z0-9+.-]*:", target, re.IGNORECASE):
+            continue
+        links.append((target, (path.parent / target).resolve()))
+    return links
+
+
+def document_harness_errors(project: Path, state: dict) -> list[str]:
+    errors: list[str] = []
+    harness = state.get("harness", {})
+    architecture_value = harness.get("architecture")
+    adr_root_value = harness.get("adrRoot")
+    if not isinstance(architecture_value, str) or not isinstance(adr_root_value, str):
+        return errors
+    architecture_path = (project / architecture_value).resolve()
+    adr_root = (project / adr_root_value).resolve()
+
+    for markdown in project.rglob("*.md"):
+        if ".git" in markdown.parts:
+            continue
+        for target, resolved in local_markdown_links(markdown):
+            if not resolved.exists():
+                relative = markdown.relative_to(project)
+                errors.append(f"broken Markdown link in {relative}: {target}")
+
+    retired = harness.get("retiredArchitectureDocuments", [])
+    if not isinstance(retired, list) or any(not isinstance(value, str) for value in retired):
+        errors.append("harness.retiredArchitectureDocuments must be a string list")
+    else:
+        for value in retired:
+            if (project / value).exists():
+                errors.append(f"retired architecture document exists: {value}")
+
+    if not adr_root.is_dir():
+        return errors
+    index_path = adr_root / "README.md"
+    index_text = read_text(index_path) if index_path.is_file() else ""
+    records = sorted(path for path in adr_root.glob("*.md") if ADR_FILE_RE.fullmatch(path.name))
+    for record in records:
+        text = read_text(record)
+        match = ADR_FILE_RE.fullmatch(record.name)
+        number = match.group(1) if match else ""
+        if not re.search(rf"^# ADR {re.escape(number)}:\s+\S", text, re.MULTILINE):
+            errors.append(f"ADR title does not match filename: {record.relative_to(project)}")
+        status = adr_status(text)
+        if status not in ADR_STATUSES:
+            errors.append(f"ADR status is missing or invalid: {record.relative_to(project)}")
+        date_match = re.search(r"^- Date:\s*([^\n]+?)\s*$", text, re.MULTILINE)
+        try:
+            date.fromisoformat(date_match.group(1).strip() if date_match else "")
+        except ValueError:
+            errors.append(f"ADR date is missing or invalid: {record.relative_to(project)}")
+        record_headings = set(headings(record))
+        missing = sorted(ADR_REQUIRED_HEADINGS - record_headings)
+        if missing:
+            errors.append(f"ADR headings are missing in {record.name}: {missing}")
+        if not ({"Decision", "Proposed decision"} & record_headings):
+            errors.append(f"ADR decision heading is missing: {record.name}")
+        if re.search(r"^- Implementation\s*:", text, re.MULTILINE | re.IGNORECASE):
+            errors.append(f"mutable Implementation metadata is forbidden in ADR: {record.name}")
+        if any(heading.lower().startswith("implementation") for heading in record_headings):
+            errors.append(f"mutable Implementation section is forbidden in ADR: {record.name}")
+        if index_text.count(f"({record.name})") != 1:
+            errors.append(f"ADR index must link exactly once to {record.name}")
+
+    architecture_links = {resolved for _, resolved in local_markdown_links(architecture_path)} if architecture_path.is_file() else set()
+    if records and (adr_root / "README.md").resolve() not in architecture_links:
+        errors.append("ARD must link to the ADR index")
+    governing_records = {
+        (project / record).resolve()
+        for track in state.get("activeTracks", [])
+        for record in track.get("architecture", {}).get("records", [])
+        if isinstance(record, str)
+    }
+    for record in governing_records:
+        if record not in architecture_links:
+            errors.append(f"ARD must link to governing ADR: {record.relative_to(project)}")
+
+    for track in state.get("activeTracks", []):
+        spec = project / state["root"] / track["path"] / "SPEC.md"
+        if not spec.is_file():
+            continue
+        if track.get("status") != "draft" or specification_is_complete(spec):
+            spec_links = {resolved for _, resolved in local_markdown_links(spec)}
+            if architecture_path not in spec_links:
+                errors.append(f"active SPEC must link to the ARD: {spec.relative_to(project)}")
+    return errors
+
+
 def find_track(state: dict, number: int) -> dict:
     track = next((item for item in state.get("activeTracks", []) if item.get("track") == number), None)
     if track is None:
@@ -171,6 +287,58 @@ def find_task(track: dict, number: int) -> dict:
     if task is None:
         fail(f"Task {track['track']:02d}.{number:02d} was not found")
     return task
+
+
+def track_prerequisite_errors(state: dict, track: dict) -> list[str]:
+    statuses = {
+        item.get("track"): item.get("status")
+        for item in state.get("activeTracks", []) + state.get("archivedTracks", [])
+    }
+    return [
+        f"prerequisite track {number:02d} is not Implemented"
+        for number in track.get("dependsOnTracks", [])
+        if statuses.get(number) != "implemented"
+    ]
+
+
+def track_dependency_cycle(state: dict) -> list[int] | None:
+    graph: dict[int, list[int]] = {}
+    for track in state.get("activeTracks", []):
+        number = track.get("track")
+        prerequisites = track.get("dependsOnTracks", [])
+        if type(number) is int:
+            graph[number] = (
+                [value for value in prerequisites if type(value) is int]
+                if isinstance(prerequisites, list)
+                else []
+            )
+    visiting: set[int] = set()
+    visited: set[int] = set()
+    stack: list[int] = []
+
+    def visit(number: int) -> list[int] | None:
+        if number in visiting:
+            start = stack.index(number)
+            return stack[start:] + [number]
+        if number in visited:
+            return None
+        visiting.add(number)
+        stack.append(number)
+        for prerequisite in graph.get(number, []):
+            if prerequisite in graph:
+                cycle = visit(prerequisite)
+                if cycle:
+                    return cycle
+        stack.pop()
+        visiting.remove(number)
+        visited.add(number)
+        return None
+
+    for number in graph:
+        cycle = visit(number)
+        if cycle:
+            return cycle
+    return None
 
 
 def mirror_paths(track_dir: Path, state: dict, filename: str) -> list[Path]:
@@ -206,8 +374,8 @@ def architecture_gate_errors(project: Path, track: dict) -> list[str]:
         if not path.is_file():
             errors.append(f"governing ADR is missing: {record}")
             continue
-        status = section_body(read_text(path), "Status")
-        if not re.search(r"\bAccepted\b", status, re.IGNORECASE):
+        status = adr_status(read_text(path))
+        if status != "accepted":
             errors.append(f"governing ADR is not Accepted: {record}")
     return errors
 
@@ -372,6 +540,8 @@ def validate_v2(root: Path, state: dict) -> None:
         errors.append("canonicalLanguage is also configured as a mirror")
 
     active = state.get("activeTracks", [])
+    archived = state.get("archivedTracks", [])
+    known_track_numbers = {track.get("track") for track in active + archived}
     numbers = [track.get("track") for track in active]
     if len(numbers) != len(set(numbers)):
         errors.append("active track numbers are not unique")
@@ -389,6 +559,28 @@ def validate_v2(root: Path, state: dict) -> None:
         status = track.get("status")
         if status not in STATUSES:
             errors.append(f"invalid status for {track['path']}")
+        prerequisites = track.get("dependsOnTracks", [])
+        valid_prerequisites = (
+            isinstance(prerequisites, list)
+            and all(type(number) is int for number in prerequisites)
+        )
+        if not valid_prerequisites:
+            errors.append(f"dependsOnTracks must be an integer list in {track['path']}")
+        else:
+            if len(prerequisites) != len(set(prerequisites)):
+                errors.append(f"duplicate track prerequisites in {track['path']}")
+            if track.get("track") in prerequisites:
+                errors.append(f"track depends on itself: {track['path']}")
+            unknown_prerequisites = set(prerequisites) - known_track_numbers
+            if unknown_prerequisites:
+                errors.append(
+                    f"unknown track prerequisites in {track['path']}: {sorted(unknown_prerequisites)}"
+                )
+            if status in {"approved", "implemented"}:
+                errors.extend(
+                    f"{track['path']}: {message}"
+                    for message in track_prerequisite_errors(state, track)
+                )
         readme = track_dir / "README.md"
         spec = track_dir / "SPEC.md"
         if not readme.is_file() or not spec.is_file():
@@ -502,6 +694,9 @@ def validate_v2(root: Path, state: dict) -> None:
     all_track_numbers = [track.get("track", 0) for track in active + state.get("archivedTracks", [])]
     if state.get("nextTrack") != max(all_track_numbers, default=0) + 1:
         errors.append("nextTrack is not one greater than the highest known track")
+    cycle = track_dependency_cycle(state)
+    if cycle:
+        errors.append("track dependency cycle: " + " -> ".join(f"{number:02d}" for number in cycle))
     for archived in state.get("archivedTracks", []):
         if not (root / archived.get("path", "")).is_dir():
             errors.append(f"archived track is missing: {archived.get('path')}")
@@ -509,6 +704,7 @@ def validate_v2(root: Path, state: dict) -> None:
     backlog_ids = re.findall(r"^## (BL-\d{3})\b", backlog_text, re.MULTILINE)
     if len(backlog_ids) != len(set(backlog_ids)):
         errors.append("backlog IDs are not unique")
+    errors.extend(document_harness_errors(project, state))
     if errors:
         fail("Harness validation failed:\n- " + "\n- ".join(errors))
 
@@ -531,7 +727,12 @@ def command_init(args: argparse.Namespace) -> None:
         "canonicalLanguage": args.language,
         "mirrorLanguages": mirrors,
         "archiveRoot": "archive",
-        "harness": {"agents": "AGENTS.md", "architecture": "docs/ARD.md", "adrRoot": "docs/adr"},
+        "harness": {
+            "agents": "AGENTS.md",
+            "architecture": "docs/ARD.md",
+            "adrRoot": "docs/adr",
+            "retiredArchitectureDocuments": [],
+        },
         "nextTrack": 1,
         "activeTracks": [],
         "archivedTracks": [],
@@ -600,13 +801,19 @@ def command_migrate(args: argparse.Namespace) -> None:
     if not (project / "docs" / "adr" / "template.md").exists():
         write_new(project / "docs" / "adr" / "template.md", render_template("adr.md", NUMBER="NNNN", TITLE="Title"))
     state["schemaVersion"] = SCHEMA_VERSION
-    state["harness"] = {"agents": "AGENTS.md", "architecture": "docs/ARD.md", "adrRoot": "docs/adr"}
+    state["harness"] = {
+        "agents": "AGENTS.md",
+        "architecture": "docs/ARD.md",
+        "adrRoot": "docs/adr",
+        "retiredArchitectureDocuments": [],
+    }
     for path in [root / "README.md", root / "backlog.md"]:
         if path.is_file():
             text = read_text(path).replace(MARKER_V1, MARKER_V2, 1)
             text = text.replace("manage-spec-workflow", "$manage-project-harness")
             write_text(path, text)
     for track in state.get("activeTracks", []):
+        track.setdefault("dependsOnTracks", [])
         track["architecture"] = {"impact": "review-required", "records": []}
         track["plan"] = {"generated": False, "availableAgents": 1, "recommendedConcurrency": 1, "waves": []}
         role = "research" if track.get("status") == "research" else "implementation"
@@ -661,8 +868,10 @@ def command_inspect(args: argparse.Namespace) -> None:
     for track in state.get("activeTracks", []):
         architecture = track.get("architecture", {})
         plan = track.get("plan", {})
+        prerequisites = ",".join(f"{value:02d}" for value in track.get("dependsOnTracks", [])) or "none"
         print(
             f"- Track {track['track']:02d} [{track['status']}]: {track['title']} | "
+            f"prerequisites={prerequisites} | "
             f"architecture={architecture.get('impact')} | tasks={len(track.get('tasks', []))} | "
             f"peak={plan.get('recommendedConcurrency', 1)}"
         )
@@ -702,6 +911,17 @@ def command_new_track(args: argparse.Namespace) -> None:
     validate_v2(root, state)
     if not NAME_RE.fullmatch(args.name):
         fail("Track name must be lowercase kebab-case")
+    dependencies = sorted(set(args.depends_on_track or []))
+    known_tracks = {
+        track.get("track")
+        for track in state.get("activeTracks", []) + state.get("archivedTracks", [])
+    }
+    unknown_dependencies = set(dependencies) - known_tracks
+    if unknown_dependencies:
+        fail(
+            "Unknown track prerequisites: "
+            + ", ".join(f"{value:02d}" for value in sorted(unknown_dependencies))
+        )
     number = int(state["nextTrack"])
     dirname = f"track-{number:02d}-{args.name}"
     track_dir = root / dirname
@@ -722,6 +942,7 @@ def command_new_track(args: argparse.Namespace) -> None:
         "title": args.title,
         "path": dirname,
         "status": "draft",
+        "dependsOnTracks": dependencies,
         "architecture": {"impact": "review-required", "records": []},
         "plan": {"generated": False, "availableAgents": 1, "recommendedConcurrency": 1, "waves": []},
         "lastTask": 0,
@@ -731,6 +952,46 @@ def command_new_track(args: argparse.Namespace) -> None:
     save_state(root, state)
     validate_v2(root, state)
     print(f"Created Draft track {number:02d}: {track_dir}")
+
+
+def command_set_track_dependencies(args: argparse.Namespace) -> None:
+    project = project_path(args.project)
+    root = workflow_root(project, args.root)
+    state = load_state(root)
+    validate_v2(root, state)
+    track = find_track(state, args.track)
+    dependencies = sorted(set(args.depends_on_track or []))
+    if args.track in dependencies:
+        fail("A track cannot depend on itself")
+    known_tracks = {
+        item.get("track")
+        for item in state.get("activeTracks", []) + state.get("archivedTracks", [])
+    }
+    unknown_dependencies = set(dependencies) - known_tracks
+    if unknown_dependencies:
+        fail(
+            "Unknown track prerequisites: "
+            + ", ".join(f"{value:02d}" for value in sorted(unknown_dependencies))
+        )
+    previous = track.get("dependsOnTracks", [])
+    track["dependsOnTracks"] = dependencies
+    cycle = track_dependency_cycle(state)
+    prerequisite_errors = (
+        track_prerequisite_errors(state, track)
+        if track.get("status") in {"approved", "implemented"}
+        else []
+    )
+    if cycle or prerequisite_errors:
+        track["dependsOnTracks"] = previous
+        if cycle:
+            fail("Track dependency cycle: " + " -> ".join(f"{number:02d}" for number in cycle))
+        fail("Track prerequisite gate failed:\n- " + "\n- ".join(prerequisite_errors))
+    save_state(root, state)
+    validate_v2(root, state)
+    print(
+        f"Track {args.track:02d} prerequisites: "
+        + (", ".join(f"{value:02d}" for value in dependencies) or "none")
+    )
 
 
 def command_set_architecture(args: argparse.Namespace) -> None:
@@ -777,6 +1038,10 @@ def command_set_status(args: argparse.Namespace) -> None:
     track_dir = root / track["path"]
     if target in TASK_ALLOWED and not specification_is_complete(track_dir / "SPEC.md"):
         fail("Research or Approved status requires a substantive specification")
+    if target in {"approved", "implemented"}:
+        prerequisite_errors = track_prerequisite_errors(state, track)
+        if prerequisite_errors:
+            fail("Track prerequisite gate failed:\n- " + "\n- ".join(prerequisite_errors))
     if target == "approved":
         gate_errors = architecture_gate_errors(project, track)
         if gate_errors:
@@ -1064,7 +1329,27 @@ def parser() -> argparse.ArgumentParser:
     add_common(new_track)
     new_track.add_argument("--name", required=True, help="Lowercase kebab-case name")
     new_track.add_argument("--title", required=True)
+    new_track.add_argument(
+        "--depends-on-track",
+        action="append",
+        type=int,
+        help="Prerequisite track number; repeat as needed",
+    )
     new_track.set_defaults(func=command_new_track)
+
+    dependencies = commands.add_parser(
+        "set-track-dependencies",
+        help="Replace an active track's prerequisite track list",
+    )
+    add_common(dependencies)
+    dependencies.add_argument("track", type=int)
+    dependencies.add_argument(
+        "--depends-on-track",
+        action="append",
+        type=int,
+        help="Prerequisite track number; repeat as needed",
+    )
+    dependencies.set_defaults(func=command_set_track_dependencies)
 
     architecture = commands.add_parser("set-architecture", help="Classify a track architecture gate")
     add_common(architecture)

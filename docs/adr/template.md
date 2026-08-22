@@ -2,7 +2,6 @@
 
 - Status: Proposed
 - Date: YYYY-MM-DD
-- Implementation: Planned
 
 ## Context
 

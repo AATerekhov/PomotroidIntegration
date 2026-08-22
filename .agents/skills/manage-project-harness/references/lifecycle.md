@@ -23,8 +23,10 @@ helper enforces structural gates but cannot decide that stakeholders agree.
 1. Validate before editing workflow structure.
 2. Capture an unapproved limitation in `backlog.md`, or create a Draft track.
 3. Complete and review the SPEC.
-4. Classify architecture impact and settle governing decisions.
+4. Declare prerequisite tracks, classify architecture impact, and settle
+   governing decisions.
 5. Enter Research for bounded investigation or Approved for implementation.
+   Approval requires every prerequisite track to be Implemented.
 6. Create traceable tasks, generate the execution plan, then execute ready work.
 7. Record verification per task and complete all tasks.
 8. Reconcile README/ARD/ADR implementation state.
