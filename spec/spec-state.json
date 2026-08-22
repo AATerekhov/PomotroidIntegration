@@ -4,8 +4,18 @@
   "canonicalLanguage": "en",
   "mirrorLanguages": [],
   "archiveRoot": "archive",
-  "nextTrack": 2,
-  "activeTracks": [],
+  "nextTrack": 3,
+  "activeTracks": [
+    {
+      "track": 2,
+      "name": "agent-sqlite-outbox",
+      "title": "Agent SQLite Durable Outbox Processing",
+      "path": "track-02-agent-sqlite-outbox",
+      "status": "draft",
+      "lastTask": 0,
+      "tasks": []
+    }
+  ],
   "archivedTracks": [
     {
       "track": 1,
