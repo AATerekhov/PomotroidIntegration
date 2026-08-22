@@ -4,11 +4,15 @@
 
 Run `plan-track`, then start only a task whose state is `ready`. Reinspect the
 task, governing SPEC/ARD/ADRs, affected code, and nearby tests before editing.
-An optional owner is coordination metadata, not an authorization boundary.
+An owner is optional coordination metadata for ordinary tasks and is required
+for an integration task. A blocked integration task retains its owner when it
+returns to Ready unless a new owner is explicitly supplied.
 
 When multiple agents are authorized, dispatch only tasks in the same generated
-wave that do not conflict. Prefer one integration owner. Agents sharing a
-working directory must not edit overlapping work areas concurrently.
+wave that do not conflict. The helper rejects a start when the candidate
+overlaps any in-progress task; an integration task conflicts with all
+in-progress work. Reuse one integration owner across the track when continuity
+matters, but do not treat owner metadata as an authorization boundary.
 
 ## Blocking work
 

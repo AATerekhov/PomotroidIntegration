@@ -24,6 +24,22 @@ Research tracks accept only `research` tasks. Approved tracks may use:
 Use `repository` as a conservative work area when the scope is not yet known.
 Do not mark work isolated merely to increase concurrency.
 
+Use only these role/concurrency combinations:
+
+| Role | Allowed concurrency |
+|---|---|
+| `implementation` | `isolated`, `shared-files` |
+| `verification` | `isolated`, `shared-files` |
+| `integration` | `integration` |
+| `research` | `research`, `isolated`, `shared-files` |
+
+`isolated` permits parallel work only when declared work areas do not overlap.
+`shared-files` is serialized against overlapping areas. `integration` is
+serialized against every in-progress task and requires a recorded owner when
+started. `research` is valid only for a research role; production changes are
+prohibited by task scope and closeout review rather than inferred from path
+names by the helper.
+
 ## Execution planning
 
 `plan-track` validates the dependency DAG, rejects cycles, prevents tasks from

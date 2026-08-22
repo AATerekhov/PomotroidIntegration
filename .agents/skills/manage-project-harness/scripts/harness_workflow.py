@@ -392,14 +392,74 @@ def areas_overlap(left: str, right: str) -> bool:
     return left == right or left.startswith(right + "/") or right.startswith(left + "/")
 
 
+def task_classification_errors(role: object, concurrency: object) -> list[str]:
+    errors: list[str] = []
+    if role == "integration" and concurrency != "integration":
+        errors.append("role integration requires concurrency integration")
+    if concurrency == "integration" and role != "integration":
+        errors.append("concurrency integration requires role integration")
+    if concurrency == "research" and role != "research":
+        errors.append("concurrency research requires role research")
+    return errors
+
+
+def requires_integration_owner(task: dict) -> bool:
+    return task.get("concurrency") == "integration"
+
+
+def task_work_areas(task: dict) -> list[str]:
+    work_areas = task.get("workAreas")
+    if (
+        isinstance(work_areas, list)
+        and work_areas
+        and all(isinstance(value, str) and value.strip() for value in work_areas)
+    ):
+        return work_areas
+    return ["repository"]
+
+
 def tasks_conflict(left: dict, right: dict) -> bool:
-    if "integration" in {left.get("concurrency"), right.get("concurrency")}:
+    if requires_integration_owner(left) or requires_integration_owner(right):
         return True
     return any(
         areas_overlap(a, b)
-        for a in left.get("workAreas", ["repository"])
-        for b in right.get("workAreas", ["repository"])
+        for a in task_work_areas(left)
+        for b in task_work_areas(right)
     )
+
+
+def in_progress_conflicts(track: dict, task: dict) -> list[str]:
+    return [
+        str(other.get("path", f"task-{other.get('task')}"))
+        for other in track.get("tasks", [])
+        if other is not task
+        and other.get("status") == "in-progress"
+        and tasks_conflict(task, other)
+    ]
+
+
+def execution_state_errors(track: dict) -> list[str]:
+    errors: list[str] = []
+    in_progress = [
+        task for task in track.get("tasks", [])
+        if task.get("status") == "in-progress"
+    ]
+    for task in in_progress:
+        owner = task.get("owner")
+        if requires_integration_owner(task) and (
+            not isinstance(owner, str) or not owner.strip()
+        ):
+            errors.append(
+                f"in-progress integration task requires an owner: {task.get('path')}"
+            )
+    for index, left in enumerate(in_progress):
+        for right in in_progress[index + 1:]:
+            if tasks_conflict(left, right):
+                errors.append(
+                    "in-progress tasks conflict: "
+                    f"{left.get('path')} and {right.get('path')}"
+                )
+    return errors
 
 
 def compute_waves(track: dict, available_agents: int) -> list[list[int]]:
@@ -449,7 +509,7 @@ def plan_text(track: dict, waves: list[list[int]]) -> str:
     peak = max(len(wave) for wave in waves)
     ready = [f"`{task['path']}`" for task in track["tasks"] if task.get("status") == "ready"]
     blocked = [f"`{task['path']}`" for task in track["tasks"] if task.get("status") == "blocked"]
-    integration = any(task.get("role") == "integration" for task in track["tasks"])
+    integration = any(requires_integration_owner(task) for task in track["tasks"])
     lines.extend([
         f"- Recommended peak concurrency: **{peak}**.",
         f"- Integration owner required: **{'yes' if integration else 'no'}**.",
@@ -654,6 +714,12 @@ def validate_v2(root: Path, state: dict) -> None:
                 errors.append(f"invalid concurrency class: {task.get('path')}")
             if task.get("role") not in TASK_ROLES:
                 errors.append(f"invalid task role: {task.get('path')}")
+            errors.extend(
+                f"{task.get('path')}: {message}"
+                for message in task_classification_errors(
+                    task.get("role"), task.get("concurrency")
+                )
+            )
             if status == "research" and task.get("role") != "research":
                 errors.append(f"Research track contains non-research task: {task.get('path')}")
             work_areas = task.get("workAreas")
@@ -673,6 +739,10 @@ def validate_v2(root: Path, state: dict) -> None:
             checkbox = "x" if task.get("status") == "complete" else " "
             if f"- [{checkbox}] `{task.get('path')}`" not in readme_text:
                 errors.append(f"README checkbox mismatch for {track['path']}/{task.get('path')}")
+        errors.extend(
+            f"{track['path']}: {message}"
+            for message in execution_state_errors(track)
+        )
         if status == "implemented" and (not tasks or any(task.get("status") != "complete" for task in tasks)):
             errors.append(f"Implemented track is not fully complete: {track['path']}")
         try:
@@ -1107,10 +1177,9 @@ def command_new_task(args: argparse.Namespace) -> None:
     if not work_areas:
         fail("At least one non-empty work area is required")
     concurrency = args.concurrency
-    if args.role == "integration" and concurrency != "integration":
-        fail("An integration task must use concurrency class integration")
-    if args.role == "research" and concurrency not in {"research", "isolated", "shared-files"}:
-        fail("A research task cannot use integration concurrency")
+    classification_errors = task_classification_errors(args.role, concurrency)
+    if classification_errors:
+        fail("Invalid role/concurrency combination:\n- " + "\n- ".join(classification_errors))
     filename = f"{number:03d}-{args.name}.md"
     task = {
         "task": number,
@@ -1170,9 +1239,15 @@ def command_start_task(args: argparse.Namespace) -> None:
     refresh_readiness(track)
     if task.get("status") != "ready":
         fail(f"Task is not ready; current status: {task.get('status')}")
+    owner = args.owner.strip() if isinstance(args.owner, str) else str(task.get("owner", "")).strip()
+    if requires_integration_owner(task) and not owner:
+        fail("An integration task requires a non-empty --owner")
+    conflicts = in_progress_conflicts(track, task)
+    if conflicts:
+        fail("Task conflicts with in-progress work: " + ", ".join(conflicts))
     task["status"] = "in-progress"
-    if args.owner:
-        task["owner"] = args.owner.strip()
+    if owner:
+        task["owner"] = owner
     replan_track(root, state, track)
     save_state(root, state)
     validate_v2(root, state)

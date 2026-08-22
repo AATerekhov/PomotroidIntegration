@@ -45,6 +45,9 @@ requirements, decisions, implementation, and verification evidence directly.
   Implemented.
 - One task lives in one numbered file and has declared dependencies, work
   areas, concurrency class, role, and verification.
+- Task role and concurrency must use the supported combinations. Starting work
+  must not conflict with an in-progress task, and integration work requires a
+  recorded owner.
 - `plan-track` calculates a dependency-safe execution plan; it does not launch
   agents. Delegate only when the user and host policy authorize delegation.
 - Complete a task only after its `## Verification` section contains evidence or
