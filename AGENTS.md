@@ -1,37 +1,121 @@
 # PomotroidIntegration Agent Guide
 
-## Purpose and architecture
+## Start here
 
-PomotroidIntegration connects the external Pomotroid desktop timer to server-side persistence and integrations. The system is split because Pomotroid exposes state only at `ws://127.0.0.1:1314/ws` on its Windows host:
+This file is the repository harness for coding agents. Keep it short and
+operational. Architecture belongs in `docs/ARD.md`; architectural rationale
+belongs in `docs/adr/`; feature scope and acceptance criteria belong in
+`spec/`.
 
-- `Pomotroid.Agent`: .NET 10 Worker Service on Windows. Reads local Pomotroid state, derives meaningful lifecycle events, assigns stable event IDs, and sends events to the server over outbound HTTPS. It should eventually retry and buffer events durably.
-- `Pomotroid.Contracts`: .NET 10 class library with transport-neutral shared contracts and event DTOs. Keep it free of infrastructure and business-application dependencies.
-- `Pomotroid.Server`: .NET 10 ASP.NET Core application on Ubuntu 24.04. Authenticates and deduplicates incoming events, persists data, owns business logic, and hosts Notion and future integrations.
-- Test projects mirror Agent and Server responsibilities.
+Before changing files, read in this order:
 
-Delivery is designed as at-least-once from Agent with idempotent processing on Server. Raw Pomotroid state is an input model; stable domain events are the integration boundary. Pomotroid itself and its source code are external and must not be modified in this repository.
+1. `AGENTS.md`.
+2. `README.md` for current public status and local setup.
+3. `docs/ARD.md` for boundaries, requirements, implementation state, and
+   verification expectations.
+4. Relevant Accepted records from `docs/adr/`.
+5. `spec/spec-state.json` and the relevant active `SPEC.md` or task files.
+6. Affected project files, source, and nearby tests.
 
-## Architectural boundaries
+If these sources disagree, do not guess. Reconcile the conflict in the same
+change or request a decision when intent is unclear. Code and tests establish
+current behavior; Accepted ADRs constrain architectural direction; an Approved
+SPEC authorizes its stated delivery scope. A Draft or Research SPEC does not
+authorize production implementation and cannot silently override an Accepted
+ADR.
 
-- Keep the Windows Agent thin. Do not put Notion logic, analytics, database business rules, Telegram, or other server-side integrations there.
-- Do not send every timer tick. Emit only meaningful lifecycle transitions.
-- Put shared wire contracts in Contracts, not infrastructure implementations or service-specific business logic.
-- Keep secrets and environment-specific values out of source control. Commit only safe defaults and examples.
-- Prefer simple solutions until measured requirements justify complexity. Inspect existing code before adding abstractions, packages, or architectural layers.
-- Do not change these boundaries without recording the reason in documentation.
+## Repository map
 
-## Engineering conventions
+```text
+src/                 product source
+tests/               component tests
+docs/ARD.md           canonical architecture reference
+docs/adr/             immutable architecture decision records
+spec/                 specification workflow and traceable tasks
+README.md             human entry point and current status
+```
 
-- Use the current .NET 10 target, nullable reference types, implicit usings where appropriate, and standard .NET naming and formatting.
-- Use the built-in `Microsoft.Extensions.DependencyInjection` container in Agent and Server. Express module composition through focused `Add{ModuleName}` extension methods on `IServiceCollection`. Keep Contracts independent of IoC packages. Do not introduce another container provider without a documented, concrete requirement.
-- Keep service registration in the composition root and module registration methods. Do not call `BuildServiceProvider` while registering services, inject `IServiceProvider` into business code, or use service location when constructor injection is possible.
-- Keep types focused and dependencies directed inward. Prefer platform/BCL features; add a package only for a concrete need and document consequential choices.
-- Use async APIs for I/O. Accept and propagate `CancellationToken` through asynchronous call chains; workers must stop promptly and gracefully. Avoid blocking async work with `.Result`, `.Wait()`, or unnecessary `Task.Run`.
-- Use structured `ILogger` messages with useful event IDs and operational context. Do not log secrets, credentials, authorization headers, or unnecessarily sensitive payloads. Avoid noisy per-tick informational logs.
-- Bind configuration through standard .NET configuration. Use environment variables, user secrets, or deployment secret stores for credentials. Never commit secrets, `.env` files, local settings, tokens, or production connection strings.
-- Add deterministic unit tests for transition detection and business rules. Add integration tests at network, persistence, and authentication boundaries. Test cancellation, retries, duplicate delivery, reconnects, and malformed input where relevant.
-- Design Agent-to-Server delivery for transient failure and at-least-once semantics. Event IDs must be stable across retries; Server processing must be idempotent. Do not claim durable delivery until a durable outbox exists.
+Do not create additional architecture overview, component-communication,
+delivery-strategy, or decision-summary Markdown files. Update `docs/ARD.md` and
+add or supersede a focused ADR instead.
 
-## Instructions for future Codex sessions
+## Hard guardrails
 
-Before changing code, read this file, `README.md`, `docs/architecture.md`, the solution/project files, and nearby tests. Confirm the target component and preserve its boundary. Make the smallest coherent change, avoid speculative infrastructure, update documentation when behavior or architecture changes, and run the relevant build and tests. Clearly distinguish implemented behavior from planned behavior in docs and handoffs.
+- Preserve the Agent / Contracts / Server ownership and dependency direction
+  defined in `docs/ARD.md`.
+- Keep raw Pomotroid wire models in the Agent. A `getState` response is a local
+  observation baseline, not a shared event.
+- Emit meaningful lifecycle transitions only; never forward every timer tick.
+- Keep Contracts transport-neutral and free of infrastructure packages.
+- Keep Server business persistence and external integrations out of the Agent.
+- Preserve stable event IDs across retries. The target is at-least-once delivery
+  with idempotent Server processing, never an exactly-once claim.
+- Do not implement the SQLite outbox while its ADR is Proposed or track 02 is
+  Draft.
+- Use .NET 10, nullable reference types, standard .NET DI, constructor
+  injection, async I/O, and propagated cancellation.
+- Do not call `BuildServiceProvider` during registration, use service location,
+  block async work, or introduce unnecessary `Task.Run`.
+- Never commit or log secrets, tokens, authorization headers, private keys,
+  production connection strings, `.env` files, or sensitive payloads.
+
+## Work loop
+
+### Inspect
+
+1. Run `git status --short` and preserve unrelated user changes.
+2. Identify the affected component and governing ARD requirements/ADRs.
+3. Confirm specification status when work belongs to a track.
+4. Inspect existing implementation and tests before adding abstractions or
+   packages.
+
+### Change
+
+- Make the smallest coherent change.
+- Preserve dependency direction and component ownership.
+- Add deterministic tests with behavior changes.
+- Update `README.md` only when human-facing status or setup changes.
+- Update `docs/ARD.md` when architecture or implementation state changes.
+- Add an ADR for a consequential choice; supersede rather than rewrite an
+  Accepted record.
+- Use the `manage-spec-workflow` process for structural changes under `spec/`.
+
+### Verify
+
+| Scope | Minimum verification |
+|---|---|
+| Documentation | `git diff --check` and relative-link validation |
+| Agent | `dotnet build PomotroidIntegration.sln` and `dotnet test tests/Pomotroid.Agent.Tests/Pomotroid.Agent.Tests.csproj` |
+| Contracts | Solution build and tests for every affected implemented consumer |
+| Server | Solution build and relevant Server tests; add a test project with the first testable behavior |
+| Specification structure | `manage-spec-workflow` validation |
+
+Broaden verification for cross-component, persistence, authentication, or
+delivery changes. Report failed or skipped checks and their impact.
+
+## Architecture change rule
+
+Create or supersede an ADR when changing:
+
+- component ownership or dependency direction;
+- a cross-process contract;
+- delivery guarantees, acknowledgement semantics, or idempotency;
+- persistence technology, schema ownership, or migration ownership;
+- authentication, secrets, or trust boundaries;
+- supported platforms, deployment topology, CI, or release strategy;
+- a consequential infrastructure dependency or cross-cutting pattern.
+
+Local refactors, isolated fixes, test additions, and reversible implementation
+details normally require only code/tests and, if status changes, an ARD update.
+
+## Completion
+
+Before handing work back:
+
+- inspect the final diff;
+- confirm only intended files changed;
+- run scope-appropriate verification;
+- synchronize tests, README status, ARD state, ADR links, and SPEC traceability
+  where relevant;
+- distinguish implemented, planned, and proposed behavior;
+- do not infer permission to commit, push, deploy, or contact external services.

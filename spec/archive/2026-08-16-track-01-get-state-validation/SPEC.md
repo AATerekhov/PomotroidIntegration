@@ -143,7 +143,8 @@ connection.
 
 ## Traceability
 
-Architecture boundary: `docs/architecture.md` (Agent functional boundary).
+Architecture boundary: `docs/ARD.md` (Agent ownership, event boundary, and
+implemented local observation flow).
 
 Product source: user request of 2026-08-16 to add a `getState` handler with
 timer-state validation.

@@ -101,9 +101,9 @@ before implementation. The initial implementation must either use a bounded,
 tested cleanup policy or retain delivered records with a documented operational
 limit; it must not silently allow unbounded database growth.
 
-R12. The implementation shall update `README.md` and
-`docs/architecture.md` to distinguish the implemented local delivery buffer
-from Server business persistence and to document the EF Core/SQLite boundary.
+R12. The implementation shall update `README.md` and `docs/ARD.md` to
+distinguish the implemented local delivery buffer from Server business
+persistence and to document the EF Core/SQLite boundary.
 
 ## Constraints
 
@@ -187,45 +187,8 @@ beyond at-least-once semantics.
 
 ## Traceability
 
-Architecture sources: `README.md` (Milestone 5 and Agent local data),
-`docs/architecture.md` (reliability model and current persistence boundary),
-and `docs/component-communication.md` (planned local durable outbox).
+Architecture source: `docs/ARD.md` (reliability model, persistence boundaries,
+target flow, and proposed local durable outbox).
 
 Product source: user request of 2026-08-16 to implement Agent outbox processing
 with EF Core and SQLite.
-
-## Problem and Context
-
-TODO.
-
-## Goals
-
-TODO.
-
-## Non-Goals
-
-TODO.
-
-## Requirements
-
-TODO.
-
-## Constraints
-
-TODO.
-
-## Acceptance Criteria
-
-TODO.
-
-## Technical Decisions / Assumptions
-
-TODO.
-
-## Verification
-
-TODO.
-
-## Traceability
-
-TODO.

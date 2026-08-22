@@ -1,113 +1,72 @@
 # PomotroidIntegration
 
-PomotroidIntegration is a .NET 10 integration that will turn local [Pomotroid](https://github.com/Splode/pomotroid) timer state into reliable server-side events for persistence, Notion, and future services.
+PomotroidIntegration is a .NET 10 system that turns local
+[Pomotroid](https://github.com/Splode/pomotroid) timer observations into stable
+events for reliable server-side persistence and integrations.
 
-> **Status:** the .NET 10 solution and the Agent, Contracts, and Server project skeletons exist. Agent connects through a typed Pomotroid WebSocket client, requests and validates an in-memory `getState` baseline after every connection, dispatches received messages by type, and writes operational logs to the Pomotroid application-data folder; lifecycle transition detection, delivery, persistence, authentication, and external integrations are not implemented.
+> **Current status:** the Agent connects to Pomotroid, dispatches typed protocol
+> messages, requests and validates a connection-scoped `getState` baseline, and
+> writes rolling logs. Lifecycle transition detection, shared domain events,
+> stable event IDs, remote delivery, durable buffering, Server persistence,
+> authentication, and external integrations are not implemented.
 
-## The problem
+## Components
 
-Pomotroid publishes its live timer state through a WebSocket at `ws://127.0.0.1:1314/ws`. Because that endpoint listens on loopback, an application on a remote Ubuntu VM cannot connect to it. A small Agent must run on the same Windows workstation, translate frequent raw state updates into meaningful events, and send those events to a central Server.
+- `Pomotroid.Agent` — Windows Worker Service running beside the loopback-only
+  Pomotroid WebSocket.
+- `Pomotroid.Contracts` — shared-contract class-library skeleton.
+- `Pomotroid.Server` — Ubuntu-targeted ASP.NET Core application skeleton and
+  future system of record.
+- `Pomotroid.Agent.Tests` — deterministic tests for state validation and
+  baseline connection lifecycle.
 
-The Windows component stays deliberately thin. Centralizing persistence, business rules, and external integrations on the Ubuntu VM makes them easier to operate, secure, extend, and back up without coupling them to a particular desktop session.
+The complete current and target architecture is in
+[docs/ARD.md](docs/ARD.md). Architectural rationale is preserved in the
+[ADR index](docs/adr/README.md).
 
-## Architecture
+## Documentation harness
 
-```mermaid
-flowchart LR
-    subgraph Windows["Windows workstation"]
-        P["Pomotroid\nexternal application"]
-        A["Pomotroid.Agent\n.NET 10 Worker Service"]
-        P -->|"WebSocket\nlocalhost:1314/ws"| A
-    end
+| Document | Purpose |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Operating instructions for coding agents |
+| [docs/ARD.md](docs/ARD.md) | Canonical architecture reference and implementation state |
+| [docs/adr](docs/adr/README.md) | Immutable architecture decision records |
+| [spec/README.md](spec/README.md) | Specification workflow, active tracks, and verification evidence |
+| `README.md` | Human entry point, setup, and current status |
 
-    C["Pomotroid.Contracts\nshared event DTOs"]
-
-    subgraph Ubuntu["Ubuntu 24.04 VM"]
-        S["Pomotroid.Server\n.NET 10 / ASP.NET Core"]
-        D[("Persistence\nplanned")]
-        N["Notion integration\nplanned"]
-        S --> D
-        S --> N
-    end
-
-    A -->|"Outbound HTTPS\nplanned"| S
-    C -.->|"referenced by"| A
-    C -.->|"referenced by"| S
-```
-
-- **Pomotroid.Agent** — .NET 10 Windows Worker Service with a registered `ClientWebSocket`-based Pomotroid client and rolling file logging. State observation, lifecycle transition detection, stable event IDs, and eventual retry through a durable local outbox remain planned. It must not send every timer tick.
-- **Pomotroid.Contracts** — .NET 10 class library skeleton for transport-neutral shared event contracts. It must contain neither infrastructure nor integration-specific business logic.
-- **Pomotroid.Server** — .NET 10 ASP.NET Core application skeleton for Ubuntu 24.04. It is planned to authenticate Agent requests, deduplicate and persist events in PostgreSQL through Entity Framework Core, run business logic, and own Notion and future integrations.
-
-Agent and Server use the built-in `Microsoft.Extensions.DependencyInjection` container. Functional modules expose focused `Add{ModuleName}` extension methods on `IServiceCollection`; Contracts remains independent of the IoC container.
-
-### Dependency-injection convention
-
-Keep a DI module's public contracts (for example, `I…` interfaces) at the
-module root. Put concrete implementations registered with DI in that module's
-`Implementation/` subdirectory and matching `.Implementation` namespace.
-Register those abstractions and implementations only in the module's focused
-`Add{ModuleName}` extension method or the application composition root. Do not
-use service location or construct a `ServiceProvider` during registration.
-
-More detail is in [docs/architecture.md](docs/architecture.md). The selected GitHub Actions and manual delivery approach is recorded in [docs/ci-and-delivery.md](docs/ci-and-delivery.md).
-
-## Planned milestones
-
-1. **Repository context and project skeletons (current):** .NET 10 solution, Agent, Contracts, Server, documentation, and safe ignore rules.
-2. **Local observation:** Pomotroid -> `ClientWebSocket` -> Agent -> deserialize and validate `getState` baseline -> later log meaningful transitions. No Server or Notion work is required for this milestone.
-3. **Shared event boundary:** define stable event contracts and transition behavior with tests.
-4. **Server ingestion:** authenticated HTTPS API, deduplication, persistence, and idempotent processing.
-5. **Reliable delivery:** Agent retry policy and lightweight durable local outbox backed by a file-based SQLite database in Pomotroid's application-data directory.
-6. **Integrations:** Notion first; other server-side integrations only as requirements emerge.
-
-Milestone 2 is **partially implemented**: the typed WebSocket transport, message-listening loop, type-specific protocol-message dispatch, and validated process-local `getState` baseline exist. Lifecycle transition detection and transition logging do not. Milestones 3-6 are **not implemented**.
+Architecture overviews, component diagrams, persistence boundaries, and
+delivery strategy belong in the ARD rather than separate Markdown files.
 
 ## Local development
 
 ### Prerequisites
 
-- .NET 10 SDK
-- Windows for running the future Agent against Pomotroid
-- Pomotroid with its local WebSocket enabled/running for Agent integration work
-- Ubuntu 24.04, a VM/container equivalent, or cross-platform local hosting for future Server validation
+- .NET 10 SDK;
+- Windows and a running Pomotroid instance for live Agent integration;
+- Ubuntu 24.04 or an equivalent environment for future Server validation.
 
-No credentials are needed for the current Agent logging and local-observation state.
+The existing Agent tests do not require Pomotroid or credentials.
 
-### Agent configuration
+### Configuration
 
-The Agent reads its `POMOTROID_WEBSOCKET_ENDPOINT` setting from
-`appsettings.json`; it defaults to `ws://127.0.0.1:1314/ws`. The same environment
-variable overrides the file setting when a different local Pomotroid WebSocket
-endpoint is needed.
+`POMOTROID_WEBSOCKET_ENDPOINT` overrides the default
+`ws://127.0.0.1:1314/ws` endpoint.
 
-### Agent local data and logging
+`POMOTROID_DATA_DIRECTORY` overrides the Agent data root, which defaults to
+`%APPDATA%\com.splode.pomotroid\agent`. Rolling logs are written below its
+`logs\` directory, roll daily and at 10 MiB, and are retained for 14 days.
 
-The Agent is coupled to a locally installed Pomotroid WebSocket provider, so its
-local operational files default to its dedicated subdirectory in Pomotroid's
-user data directory: `%APPDATA%\\com.splode.pomotroid\\agent`. Set
-`POMOTROID_DATA_DIRECTORY` to override that root.
-
-The implemented Serilog file sink writes logs to
-`%APPDATA%\\com.splode.pomotroid\\agent\\logs\\pomotroid-integration-<date>.log`.
-It rolls daily and when a file reaches 10 MiB, and retains files for 14 days.
-Application code continues to use `ILogger<T>`; only the composition root depends
-on Serilog.
-
-The future durable outbox database is not implemented. When it is added, its
-`.db` file must be stored directly under this same Agent directory (by default,
-`%APPDATA%\\com.splode.pomotroid\\agent`) and not in the Agent executable or
-working directory.
+The proposed SQLite outbox is not approved or implemented. Its unresolved
+requirements are tracked in
+[track 02](spec/track-02-agent-sqlite-outbox/SPEC.md).
 
 ### Build and test
 
 ```powershell
 dotnet restore
-dotnet build
-dotnet test
+dotnet build PomotroidIntegration.sln
+dotnet test tests/Pomotroid.Agent.Tests/Pomotroid.Agent.Tests.csproj
 ```
-
-The Agent test project validates timer-state invariants and the `getState` baseline lifecycle with a fake WebSocket client; it does not require a running Pomotroid process.
 
 ## Repository structure
 
@@ -120,23 +79,13 @@ PomotroidIntegration/
 |-- tests/
 |   `-- Pomotroid.Agent.Tests/
 |-- docs/
-|   |-- architecture.md
-|   `-- ci-and-delivery.md
+|   |-- ARD.md
+|   `-- adr/
+|-- spec/
 |-- AGENTS.md
 `-- README.md
 ```
 
-The `src/` projects and the focused Agent test project are present. Server tests are planned.
-
-## Security and reliability principles
-
-- Never commit secrets. Use environment variables, .NET user secrets, or the deployment platform's secret store.
-- Use HTTPS for Agent-to-Server traffic and authenticate every Agent request.
-- Do not expose the Pomotroid loopback WebSocket to the network.
-- Do not log tokens, credentials, authorization headers, or sensitive configuration.
-- Target at-least-once delivery with stable event IDs and server-side idempotency; duplicates are expected and must be safe.
-- Do not describe events as durably delivered until local outbox persistence is implemented and verified.
-
-## Future integrations
-
-Notion is the first planned server-side integration. Telegram and other consumers may be added later, but integrations belong on the Server and are not yet implemented.
+Never commit secrets or expose the Pomotroid loopback endpoint. Do not describe
+delivery as durable until the accepted reliability requirements in the ARD are
+implemented and verified.
