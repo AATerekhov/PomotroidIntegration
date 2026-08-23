@@ -1,0 +1,6 @@
+interface:
+  display_name: "Bounded Agent Run"
+  short_description: "Bound one coding run and stop safely"
+  default_prompt: "Use $manage-bounded-agent-run to execute this task within explicit limits and report the stopping reason when needed."
+policy:
+  allow_implicit_invocation: true

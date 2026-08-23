@@ -18,7 +18,10 @@ Before changing files, read in this order:
 6. `.agents/skills/manage-project-harness/SKILL.md` when the request changes
    backlog, tracks, task state, execution planning, architecture gates, or
    workflow structure.
-7. Affected project files, source, and nearby tests.
+7. `.agents/skills/manage-bounded-agent-run/SKILL.md` when the request defines
+   a timebox or stop conditions, repeated attempts are failing without new
+   information, or a bounded runtime summary is required.
+8. Affected project files, source, and nearby tests.
 
 If these sources disagree, do not guess. Reconcile the conflict in the same
 change or request a decision when intent is unclear. Code and tests establish
@@ -42,6 +45,20 @@ README.md             human entry point and current status
 Do not create additional architecture overview, component-communication,
 delivery-strategy, or decision-summary Markdown files. Update `docs/ARD.md` and
 add or supersede a focused ADR instead.
+
+## Skill routing
+
+- Use `$manage-project-harness` for repository-level delivery state: backlog,
+  SPECs, architecture gates, dependency planning, task transitions,
+  verification evidence, and archival.
+- Use `$manage-bounded-agent-run` to bound one execution session: apply a
+  declared timebox, evaluate stop conditions, detect the same failure without
+  repository progress, and report a concise runtime summary when needed.
+- The skills may be used together. Codex remains the host/orchestrator; the
+  bounded-run skill is an execution policy, not a second agent loop.
+- Ending a bounded run does not by itself complete, block, or otherwise mutate
+  a project-harness task. Apply project task transitions separately and only
+  when their evidence and authorization rules are satisfied.
 
 ## Hard guardrails
 
@@ -84,6 +101,9 @@ add or supersede a focused ADR instead.
   Accepted record.
 - Use `$manage-project-harness` for structural changes under `spec/`, track
   planning, task state, and architecture gates.
+- Use `$manage-bounded-agent-run` when execution has an explicit runtime bound,
+  repeated failures need a stopping rule, or the user asks for a runtime
+  summary.
 - Keep dependency waves and recommended agent concurrency in the track
   `README.md`; do not create a separate `PLAN.md`.
 
