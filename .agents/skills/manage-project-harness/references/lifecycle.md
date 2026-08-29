@@ -32,5 +32,10 @@ helper enforces structural gates but cannot decide that stakeholders agree.
 8. Reconcile README/ARD/ADR implementation state.
 9. Mark the track Implemented and archive it as a whole.
 
+`archive-track` preserves local Markdown link targets by rebasing affected
+relative links across the move. It validates the prospective archive and the
+persisted state as one operation; a detected move, write, save, or validation
+failure restores the original directory, documents, and workflow state.
+
 Do not reopen archives. Resume work through a new linked track. Archive edits
 are limited to explicit metadata, link, or typo repair.

@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
+import os
 import re
 import shutil
 import sys
@@ -191,6 +193,129 @@ def local_markdown_links(path: Path) -> list[tuple[str, Path]]:
             continue
         links.append((target, (path.parent / target).resolve()))
     return links
+
+
+def path_is_within(path: Path, parent: Path) -> bool:
+    try:
+        path.relative_to(parent)
+        return True
+    except ValueError:
+        return False
+
+
+def archive_path(path: Path, source: Path, destination: Path) -> Path:
+    return destination / path.relative_to(source) if path_is_within(path, source) else path
+
+
+def markdown_destination_parts(value: str) -> tuple[str, str, str, bool] | None:
+    start = len(value) - len(value.lstrip())
+    if start == len(value):
+        return None
+    if value[start] == "<":
+        end = value.find(">", start + 1)
+        if end < 0:
+            return None
+        return value[:start], value[start + 1:end], value[end + 1:], True
+    match = re.match(r"\S+", value[start:])
+    if match is None:
+        return None
+    end = start + match.end()
+    return value[:start], value[start:end], value[end:], False
+
+
+def rebase_archive_links(text: str, path: Path, source: Path, destination: Path) -> str:
+    future_path = archive_path(path, source, destination)
+
+    def replace(match: re.Match[str]) -> str:
+        parts = markdown_destination_parts(match.group(1))
+        if parts is None:
+            return match.group(0)
+        prefix, raw_target, suffix, wrapped = parts
+        target_path, separator, fragment = raw_target.partition("#")
+        decoded_target = unquote(target_path)
+        if (
+            not decoded_target
+            or "{{" in decoded_target
+            or re.match(r"^[a-z][a-z0-9+.-]*:", decoded_target, re.IGNORECASE)
+            or Path(decoded_target).is_absolute()
+        ):
+            return match.group(0)
+        resolved_target = (path.parent / decoded_target).resolve()
+        source_moves = path_is_within(path, source)
+        target_moves = path_is_within(resolved_target, source)
+        if source_moves == target_moves:
+            return match.group(0)
+        future_target = archive_path(resolved_target, source, destination)
+        relative_target = os.path.relpath(future_target, future_path.parent).replace("\\", "/")
+        rewritten_target = relative_target + (separator + fragment if separator else "")
+        token = (
+            f"<{rewritten_target}>"
+            if wrapped or any(character.isspace() for character in rewritten_target)
+            else rewritten_target
+        )
+        rewritten_destination = prefix + token + suffix
+        group_start = match.start(1) - match.start(0)
+        group_end = match.end(1) - match.start(0)
+        return match.group(0)[:group_start] + rewritten_destination + match.group(0)[group_end:]
+
+    return re.sub(r"!?\[[^\]]*\]\(([^)]+)\)", replace, text)
+
+
+def archive_link_updates(
+    project: Path,
+    source: Path,
+    destination: Path,
+) -> list[tuple[Path, Path, bytes, bytes]]:
+    updates: list[tuple[Path, Path, bytes, bytes]] = []
+    for markdown in project.rglob("*.md"):
+        if ".git" in markdown.parts:
+            continue
+        original = markdown.read_bytes()
+        text = original.decode("utf-8")
+        rewritten = rebase_archive_links(text, markdown.resolve(), source, destination)
+        if rewritten != text:
+            updates.append((
+                markdown,
+                archive_path(markdown.resolve(), source, destination),
+                original,
+                rewritten.encode("utf-8"),
+            ))
+    return updates
+
+
+def rollback_archive(
+    root: Path,
+    source: Path,
+    destination: Path,
+    original_state: bytes,
+    updates: list[tuple[Path, Path, bytes, bytes]],
+) -> list[str]:
+    errors: list[str] = []
+    for original_path, written_path, original, _ in updates:
+        restore_path = written_path if written_path.exists() else original_path
+        try:
+            restore_path.write_bytes(original)
+        except OSError as exc:
+            errors.append(f"cannot restore {restore_path}: {exc}")
+    try:
+        if destination.exists() and not source.exists():
+            shutil.move(str(destination), str(source))
+        elif destination.exists() and source.exists():
+            errors.append(f"both archive source and destination exist: {source}, {destination}")
+        elif not source.exists():
+            errors.append(f"archive source cannot be restored: {source}")
+    except OSError as exc:
+        errors.append(f"cannot restore archive directory {source}: {exc}")
+    try:
+        state_path(root).write_bytes(original_state)
+    except OSError as exc:
+        errors.append(f"cannot restore workflow state: {exc}")
+    if not errors:
+        try:
+            validate_v2(root, load_state(root))
+        except (HarnessError, OSError) as exc:
+            errors.append(f"restored harness is invalid: {exc}")
+    return errors
 
 
 def document_harness_errors(project: Path, state: dict) -> list[str]:
@@ -1355,13 +1480,40 @@ def command_archive_track(args: argparse.Namespace) -> None:
     destination = root / destination_rel
     if destination.exists():
         fail(f"Archive destination already exists: {destination}")
-    shutil.move(str(source), str(destination))
-    state["activeTracks"] = [item for item in state["activeTracks"] if item["track"] != args.track]
-    archived = dict(track)
+    next_state = copy.deepcopy(state)
+    next_track = find_track(next_state, args.track)
+    next_state["activeTracks"] = [
+        item for item in next_state["activeTracks"] if item["track"] != args.track
+    ]
+    archived = copy.deepcopy(next_track)
     archived.update({"path": destination_rel, "archivedAt": archive_date})
-    state["archivedTracks"].append(archived)
-    save_state(root, state)
-    validate_v2(root, state)
+    next_state["archivedTracks"].append(archived)
+    original_state = state_path(root).read_bytes()
+    source = source.resolve()
+    destination = destination.resolve()
+    updates = archive_link_updates(project, source, destination)
+    try:
+        shutil.move(str(source), str(destination))
+        for _, written_path, _, rewritten in updates:
+            written_path.write_bytes(rewritten)
+        validate_v2(root, next_state)
+        save_state(root, next_state)
+        persisted_state = load_state(root)
+        validate_v2(root, persisted_state)
+    except (HarnessError, OSError, shutil.Error) as exc:
+        rollback_errors = rollback_archive(
+            root,
+            source,
+            destination,
+            original_state,
+            updates,
+        )
+        if rollback_errors:
+            fail(
+                f"Archive failed: {exc}\nRollback was incomplete:\n- "
+                + "\n- ".join(rollback_errors)
+            )
+        fail(f"Archive failed and was rolled back: {exc}")
     print(f"Archived track {args.track:02d}: {destination}")
 
 
