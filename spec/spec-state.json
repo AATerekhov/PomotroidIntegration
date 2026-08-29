@@ -1,8 +1,6 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "root": "spec",
-  "canonicalLanguage": "en",
-  "mirrorLanguages": [],
   "archiveRoot": "archive",
   "nextTrack": 4,
   "activeTracks": [

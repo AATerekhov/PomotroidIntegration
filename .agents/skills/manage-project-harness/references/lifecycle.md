@@ -20,7 +20,9 @@ helper enforces structural gates but cannot decide that stakeholders agree.
 
 ## Operation sequence
 
-1. Validate before editing workflow structure.
+1. Read `spec-state.json`. Migrate schema v1, v2, or v3 to v4 before a
+   structural mutation, then validate. Validate v4 directly; do not mutate a
+   legacy harness during a read-only request.
 2. Capture an unapproved limitation in `backlog.md`, or create a Draft track.
 3. Complete and review the SPEC.
 4. Declare prerequisite tracks, classify architecture impact, and settle
@@ -39,10 +41,14 @@ failure restores the original directory, documents, and workflow state.
 
 Do not reopen archives. Resume work through a new linked track. Archive edits
 are limited to explicit metadata, link, or typo repair.
+Before closing or archiving a track, block or complete every `in-progress`
+task; terminal snapshots may not claim that work is still executing.
 
 ## State safety
 
-Schema v3 state carries a monotonic `revision`. Every state mutation compares
+Schema v4 state carries a monotonic `revision` and omits language metadata.
+Track documents and numbered tasks are English files at the track root; mirror
+language directories are not supported. Every state mutation compares
 the loaded revision with the persisted revision and writes the next revision by
 atomic replacement. All CLI commands hold one cross-process lock for their
 entire operation; lock acquisition times out after 10 seconds. Treat a lock

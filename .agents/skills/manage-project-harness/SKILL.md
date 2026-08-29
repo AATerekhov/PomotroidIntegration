@@ -11,8 +11,11 @@ in version-controlled repository documents.
 ## Start safely
 
 1. Read the repository `AGENTS.md` and preserve its project-specific rules.
-2. Read `spec/spec-state.json`, then run `scripts/harness_workflow.py validate .`
-   before a structural workflow change.
+2. Read `spec/spec-state.json`. For current schema v4, run
+   `scripts/harness_workflow.py validate .` before a structural workflow
+   change. For legacy schema v1, v2, or v3, run `migrate .` first and then
+   validate. On a read-only request, report the required migration instead of
+   mutating the repository. Stop on an unknown or malformed schema.
 3. Treat `AGENTS.md`, ARD, ADRs, SPECs, tasks, code, and tests according to the
    roles in [document-contract.md](references/document-contract.md).
 4. Preserve unrelated user changes and archived tracks.
@@ -37,6 +40,8 @@ requirements, decisions, implementation, and verification evidence directly.
 ## Core invariants
 
 - `SPEC.md` owns scope, requirements, constraints, and acceptance criteria.
+- Track `README.md`, `SPEC.md`, and numbered task files live only at the track
+  root and are maintained in English. Do not create language mirror directories.
 - An Accepted ADR constrains direction; supersede it instead of rewriting it.
 - ADRs contain decision state only; mutable implementation state belongs in the
   ARD.
@@ -45,6 +50,8 @@ requirements, decisions, implementation, and verification evidence directly.
   Implemented.
 - One task lives in one numbered file and has declared dependencies, work
   areas, concurrency class, role, and verification.
+- Work areas use canonical repository-relative lexical paths. Normalize benign
+  `.` and separator variants; reject absolute paths, `..`, and ambiguous values.
 - Task role and concurrency must use the supported combinations. Starting work
   is allowed only in Research or Approved and must not conflict with an
   in-progress task in any active track. Integration work requires a recorded
@@ -53,6 +60,8 @@ requirements, decisions, implementation, and verification evidence directly.
   agents. Delegate only when the user and host policy authorize delegation.
 - Complete a task only after its `## Verification` section contains evidence or
   an explicit not-applicable rationale.
+- A terminal track cannot retain an `in-progress` task. Block or complete active
+  work before pausing, superseding, implementing, or archiving the track.
 - Commit, push, PR, deployment, and external mutations require their own user
   authorization.
 
@@ -64,8 +73,8 @@ Run:
 python .agents/skills/manage-project-harness/scripts/harness_workflow.py --help
 ```
 
-The helper supports initialization, v1-to-v2 migration, validation, backlog
-capture, track creation, inter-track prerequisite management and status
+The helper supports English-only initialization, state-schema migration,
+validation, backlog capture, track creation, inter-track prerequisite management and status
 changes, architecture classification, task creation, dependency planning, task
 start/block/complete transitions, backlog promotion, and archive operations.
 

@@ -9,15 +9,22 @@
 в текущем рабочем дереве PomotroidIntegration: инструкции, references,
 шаблоны, Python helper, persisted state и автоматизированные fixture-тесты.
 Это снимок реализации после устранения замечаний о cross-track конфликтах,
-запуске задач в Paused tracks, неполной проверке архивов и небезопасной записи
-state.
+Markdown reference-ссылках, lifecycle status, legacy migration, проверке
+архивов и безопасной записи state.
+
+Граница применимости: сведения о repository state в этом документе относятся
+только к PomotroidIntegration и проверяются по соседним repository-relative
+ссылкам. Копирование skill или этого файла в другой репозиторий не переносит
+эти доказательства; там schema version, tracks и результат `validate` нужно
+получить заново. Если имя репозитория или связанные пути не совпадают,
+документ нельзя считать снимком current state.
 
 Проверялись:
 
 - `SKILL.md` и пять файлов в `references/`;
-- все 1 947 строк
+- 2 120 строк
   [`harness_workflow.py`](../.agents/skills/manage-project-harness/scripts/harness_workflow.py);
-- три test-модуля и все 15 `unittest`-сценариев;
+- три test-модуля и все 29 `unittest`-сценариев;
 - шаблоны создаваемых документов;
 - текущий [`spec/spec-state.json`](../spec/spec-state.json), active tracks и
   legacy archive;
@@ -25,11 +32,11 @@ state.
   fixture-проектах.
 
 Текущий `harness_workflow.py` имеет SHA-256
-`E3A12CA4924FE89741FA0A1F969DAAE536799FDED53DABA66F0DDEA27DBE4980`.
+`78B5A88F8E4638A0AECC89455CC55F7719AE7C6AB414F11DB86436AD13183F38`.
 Версия находится в незакоммиченном рабочем дереве. Последний commit,
 затрагивающий каталог скилла, остаётся
-`b9ac83e02a4453519051ee1afa61ecd43ad3bed6` от 2026-08-29,
-`fix(harness): make track archival transactional`.
+`cbea337bf2681f4e3a827623d1d2ed9450eb2fdd` от 2026-08-29,
+`fix(harness): harden concurrent workflow state`.
 
 ## Состав скилла
 
@@ -46,7 +53,7 @@ state.
   содержит шаблоны `AGENTS.md`, ARD, ADR, backlog, корневого и track README,
   SPEC и task-файла;
 - [`harness_workflow.py`](../.agents/skills/manage-project-harness/scripts/harness_workflow.py)
-  реализует CLI, schema v3 state, migrations, генерацию документов, lifecycle,
+  реализует CLI, schema v4 state, migrations, генерацию документов, lifecycle,
   execution planning, locking и validation;
 - каталог
   [`tests`](../.agents/skills/manage-project-harness/tests/test_state_safety.py)
@@ -73,18 +80,19 @@ Skill Creator `quick_validate.py` и проверять изменённые hel
 | Track `README.md` | Task index, execution waves и coordination metadata |
 | Code и tests | Текущее наблюдаемое поведение продукта |
 
-Helper проверяет локальные Markdown-ссылки во всех `*.md` внутри project,
-структуру ADR, ссылку ARD на ADR index и governing ADRs, а также ссылку
-недрафтового или содержательно заполненного active SPEC на ARD. Для
-пронумерованных ADR запрещены metadata или section с именем `Implementation`.
+Helper проверяет inline и reference-style Markdown-ссылки во всех `*.md` внутри
+project, исключая fenced и indented code blocks, структуру ADR, ссылку ARD на
+ADR index и governing ADRs, а также ссылку недрафтового или содержательно
+заполненного active SPEC на ARD. Для пронумерованных ADR запрещены metadata или
+section с именем `Implementation`.
 
-## Persisted state schema v3
+## Persisted state schema v4
 
-State хранится в `spec/spec-state.json`; текущая schema-константа равна `3`.
+State хранится в `spec/spec-state.json`; текущая schema-константа равна `4`.
 Корневые поля, которые создаёт `init`:
 
-- `schemaVersion: 3` и `revision: 0`;
-- `root`, `canonicalLanguage`, `mirrorLanguages` и `archiveRoot`;
+- `schemaVersion: 4` и `revision: 0`;
+- `root` и `archiveRoot`;
 - `nextTrack`, `activeTracks` и `archivedTracks`;
 - `harness.agents`, `harness.architecture`, `harness.adrRoot` и
   `harness.retiredArchitectureDocuments`.
@@ -106,14 +114,19 @@ Active track содержит identity (`track`, `name`, `title`, `path`), statu
 | Task role | `implementation`, `verification`, `integration`, `research` |
 | ADR status | `proposed`, `accepted`, `deprecated`, `superseded` |
 
-`migrate` принимает schema v1 или v2:
+`migrate` принимает schema v1, v2 или v3:
 
+- `schemaVersion` должен быть JSON integer; boolean, float, отсутствующее и
+  неизвестное значение останавливают команду до изменения документов;
 - v1 получает harness/task metadata прежней v2-модели, нормализацию active
-  tasks, execution plan и затем schema v3 с `revision: 0`;
-- v2 получает только `schemaVersion: 3` и `revision: 0`;
-- archived documents при обеих миграциях не переписываются;
+  tasks, execution plan и затем schema v4 с `revision: 0`;
+- v2 и v3 получают `schemaVersion: 4` и `revision: 0`;
+- устаревшие пустые language metadata удаляются; настроенные mirrors и
+  оставшиеся language mirror directories требуют явного решения и не
+  удаляются автоматически;
+- archived documents при миграциях не переписываются;
 - перед заменой legacy state helper сравнивает его исходные байты, валидирует
-  prospective v3 state и сохраняет его атомарно.
+  prospective v4 state и сохраняет его атомарно.
 
 Document marker `<!-- manage-project-harness:v2 -->` сохранён: версия marker
 описывает Markdown topology и не совпадает с версией persisted JSON schema.
@@ -135,6 +148,9 @@ Parser предоставляет 16 команд:
 ```text
 python -B .agents/skills/manage-project-harness/scripts/harness_workflow.py validate .
 ```
+
+Для legacy schema v1-v3 инструкция и CLI сначала направляют пользователя через
+`migrate`; read-only запрос не должен молча менять state.
 
 `inspect` выводит schema version, state revision, active tracks, task metadata
 и количество архивов.
@@ -174,10 +190,12 @@ in-progress -> complete
 работу. `block-task`, `unblock-task` и `complete-task` сохраняют прежние
 task-level guards.
 
-`workAreas` нормализуются заменой `\\` на `/`, удалением крайних `/` и
-приведением к lower case. Они считаются repository-global. Значения
-конфликтуют, если равны, одно является path-prefix другого или одно равно
-`repository`. Integration task конфликтует с любой другой in-progress task.
+`workAreas` переводятся в лексическую repository-relative форму с `/`:
+безопасные `.` и повторные separators сворачиваются, а absolute paths, `..`,
+control characters и drive/URI-like значения отклоняются. Сравнение остаётся
+case-insensitive. Значения конфликтуют, если равны, одно является path-prefix
+другого или одно равно `repository`. Integration task конфликтует с любой
+другой in-progress task.
 
 `plan-track` по-прежнему рассчитывает dependency waves отдельно для одного
 track. Runtime safety глобальна: `start-task` сравнивает кандидата со всеми
@@ -185,23 +203,27 @@ in-progress tasks во всех `activeTracks`, а validator попарно пр
 глобальный набор. Диагностика содержит обе ссылки вида
 `track.task/task-file.md`.
 
-## Валидация schema v3
+## Валидация schema v4
 
 Функция с сохранённым внутренним именем `validate_v2` фактически валидирует
-schema v3. Она проверяет:
+schema v4. Она проверяет:
 
 - schema version и неотрицательный integer `revision`;
 - root/archive directories, корневые marker-файлы и harness paths;
-- language codes и mirror topology;
+- отсутствие устаревшей language metadata и language mirror directories в
+  English-only root topology;
 - глобальную уникальность active/archived track numbers и archived paths;
 - соответствие active directories JSON state;
 - prerequisites и отсутствие active track dependency cycle;
-- active README/SPEC, обязательные headings и v2/plan markers;
+- active README/SPEC, обязательные headings, v2/plan markers и совпадение
+  textual status с JSON state;
 - architecture impact, governing ADR paths и approval/implementation gates;
 - active task-файлы, execution metadata, dependencies, role/concurrency,
   status, README checkbox и verification у completed tasks;
 - актуальность сохранённых execution waves;
-- integration owner и конфликты всех in-progress tasks между active tracks;
+- canonical `workAreas`, integration owner и конфликты всех in-progress tasks
+  между active tracks;
+- отсутствие `in-progress` tasks в terminal active и archived tracks;
 - `nextTrack`, backlog IDs и document-level Markdown/ADR rules.
 
 Для каждого archived track validator проверяет:
@@ -217,10 +239,7 @@ schema v3. Она проверяет:
 
 Legacy v1 archive совместим: для его task-файлов не требуется добавленный в v2
 `## Execution`, а содержимое архива не модернизируется. Общий Markdown-link
-validator продолжает проверять ссылки внутри archive.
-
-Active README/SPEC status markers всё ещё не сравниваются с active JSON status;
-эта проверка реализована только для archive snapshots.
+validator проверяет inline и reference-style ссылки внутри archive.
 
 ## Locking, CAS и атомарная запись
 
@@ -270,8 +289,9 @@ Lock и atomic state не превращают все multi-document коман�
 7. при ошибке восстанавливает документы, directory layout и точные state bytes,
    после чего валидирует восстановленный harness.
 
-Перебазирование сохраняет fragment, title и angle-bracket form. Внутренние
-ссылки, чьи source и target перемещаются вместе, не меняются.
+Перебазирование охватывает inline и reference-style definitions вне fenced и
+indented code blocks, сохраняет fragment, title и angle-bracket form.
+Внутренние ссылки, чьи source и target перемещаются вместе, не меняются.
 
 ## Автоматизированные наблюдения
 
@@ -281,7 +301,7 @@ Lock и atomic state не превращают все multi-document коман�
 python -B -m unittest discover -s .agents/skills/manage-project-harness/tests -p "test_*.py" -v
 ```
 
-выполняет 15 тестов в трёх модулях; все завершаются успешно.
+выполняет 29 тестов в трёх модулях; все завершаются успешно.
 
 | Сценарий | Текущее наблюдаемое поведение |
 |---|---|
@@ -292,17 +312,24 @@ python -B -m unittest discover -s .agents/skills/manage-project-harness/tests -p
 | Lock timeout | Вторая операция получает timeout и не меняет state |
 | Stale CAS | Устаревший revision не перезаписывает более новый state |
 | Atomic replace failure | Исходные байты state сохраняются, temp-файл удаляется |
-| v1/v2 migration | Обе версии переходят в v3 revision 0 без изменения archive bytes |
+| v1/v2/v3 migration | Legacy validation выдаёт actionable `migrate`; все версии переходят в v4 revision 0 без изменения archive bytes |
+| Malformed schema | Boolean и float schema versions отклоняются до mutation |
+| English-only topology | Validator и migration отклоняют оставшиеся language mirror directories даже без legacy metadata |
 | Missing/extra/invalid archived task | Validator отклоняет все три нарушения |
 | Legacy archive | Task без v2 Execution section остаётся валидной |
 | Archive rollback | Directory, Markdown и точные state bytes восстанавливаются |
+| Reference-style archive links | Definitions перебазируются в обе стороны; битые targets отклоняются |
+| Markdown code blocks | Ссылки в fenced и indented code не валидируются и не перебазируются |
+| Canonical work areas | Dot/separator variants конфликтуют; absolute и traversal values отклоняются |
+| Status consistency | Active README/SPEC обязаны совпадать с JSON status |
+| Terminal task guard | `in-progress` task блокирует terminal transition и terminal archive |
 
 Skill Creator `quick_validate.py`, Python AST parse, `git diff --check` и
 `harness_workflow.py validate .` также завершаются успешно.
 
 ## Текущее состояние PomotroidIntegration
 
-[`spec/spec-state.json`](../spec/spec-state.json) имеет schema v3 и
+[`spec/spec-state.json`](../spec/spec-state.json) имеет schema v4 и
 `revision: 0`. В нём зафиксированы:
 
 - `nextTrack: 4`;
@@ -319,11 +346,7 @@ Skill Creator `quick_validate.py`, Python AST parse, `git diff --check` и
 
 ## Оставшиеся несоответствия и границы
 
-- В абзаце Helper interface текущего `SKILL.md` всё ещё используется фраза
-  `v1-to-v2 migration`, хотя CLI и lifecycle reference уже описывают миграцию
-  v1/v2 → v3.
-- Внутреннее имя validator остаётся `validate_v2`, несмотря на schema v3.
-- Active track status markers в README/SPEC не сверяются с JSON state.
+- Внутреннее имя validator остаётся `validate_v2`, несмотря на schema v4.
 - Полный rollback multi-file мутаций, кроме `archive-track`, не реализован.
 - Lock координирует CLI-процессы в одном системном temp namespace и не является
   защитой от ручной записи файлов в обход helper.

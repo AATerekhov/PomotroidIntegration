@@ -25,8 +25,6 @@ class ArchiveTrackTests(unittest.TestCase):
         harness_workflow.command_init(argparse.Namespace(
             project=str(self.project),
             root="spec",
-            language="en",
-            mirror_language=None,
         ))
         harness_workflow.command_new_track(argparse.Namespace(
             project=str(self.project),
@@ -45,7 +43,9 @@ class ArchiveTrackTests(unittest.TestCase):
         spec_path = self.source / "SPEC.md"
         spec_path.write_text(
             spec_path.read_text(encoding="utf-8").replace("TODO.", "Defined.")
-            + '\nArchive reference: [ARD](<../../docs/ARD.md#architecture> "Architecture").\n',
+            + '\nArchive reference: [ARD](<../../docs/ARD.md#architecture> "Architecture").\n'
+            + '\nReference archive: [ARD][ard-reference].\n\n'
+            + '[ard-reference]: <../../docs/ARD.md#architecture> "Architecture reference"\n',
             encoding="utf-8",
         )
         harness_workflow.command_set_status(argparse.Namespace(
@@ -74,7 +74,9 @@ class ArchiveTrackTests(unittest.TestCase):
         ard_path = self.project / "docs" / "ARD.md"
         ard_path.write_text(
             ard_path.read_text(encoding="utf-8")
-            + "\nTrack reference: [SPEC](../spec/track-01-archive-links/SPEC.md#status).\n",
+            + "\nTrack reference: [SPEC](../spec/track-01-archive-links/SPEC.md#status).\n"
+            + "\nReference track: [SPEC][track-spec].\n\n"
+            + "[track-spec]: ../spec/track-01-archive-links/SPEC.md#status 'Track specification'\n",
             encoding="utf-8",
         )
         harness_workflow.validate_v2(
@@ -140,6 +142,44 @@ class ArchiveTrackTests(unittest.TestCase):
             harness_workflow.load_state(self.project / "spec"),
         )
 
+    def test_validation_rejects_broken_reference_definition(self) -> None:
+        readme = self.source / "README.md"
+        readme.write_text(
+            readme.read_text(encoding="utf-8")
+            + "\n[missing-reference]: ../../docs/does-not-exist.md\n",
+            encoding="utf-8",
+        )
+
+        with self.assertRaisesRegex(
+            harness_workflow.HarnessError,
+            "broken Markdown link",
+        ):
+            harness_workflow.validate_v2(
+                self.project / "spec",
+                harness_workflow.load_state(self.project / "spec"),
+            )
+
+    def test_validation_ignores_links_inside_fenced_and_indented_code(self) -> None:
+        readme = self.source / "README.md"
+        readme.write_text(
+            readme.read_text(encoding="utf-8")
+            + "\n```markdown\n"
+            + "[fenced-inline](../../docs/missing-fenced-inline.md)\n"
+            + "[fenced-reference]: ../../docs/missing-fenced-reference.md\n"
+            + "```\n\n"
+            + "~~~markdown\n"
+            + "[tilde-reference]: ../../docs/missing-tilde-reference.md\n"
+            + "~~~\n\n"
+            + "    [indented-inline](../../docs/missing-indented-inline.md)\n"
+            + "\t[indented-reference]: ../../docs/missing-indented-reference.md\n",
+            encoding="utf-8",
+        )
+
+        harness_workflow.validate_v2(
+            self.project / "spec",
+            harness_workflow.load_state(self.project / "spec"),
+        )
+
     def archive_args(self) -> argparse.Namespace:
         return argparse.Namespace(
             project=str(self.project),
@@ -158,9 +198,17 @@ class ArchiveTrackTests(unittest.TestCase):
             '[ARD](<../../../docs/ARD.md#architecture> "Architecture")',
             archived_spec,
         )
+        self.assertIn(
+            '[ard-reference]: <../../../docs/ARD.md#architecture> "Architecture reference"',
+            archived_spec,
+        )
         ard = (self.project / "docs" / "ARD.md").read_text(encoding="utf-8")
         self.assertIn(
             "[SPEC](../spec/archive/2026-08-29-track-01-archive-links/SPEC.md#status)",
+            ard,
+        )
+        self.assertIn(
+            "[track-spec]: ../spec/archive/2026-08-29-track-01-archive-links/SPEC.md#status 'Track specification'",
             ard,
         )
         state = harness_workflow.load_state(self.project / "spec")
@@ -170,6 +218,50 @@ class ArchiveTrackTests(unittest.TestCase):
             state["archivedTracks"][0]["path"],
         )
         harness_workflow.validate_v2(self.project / "spec", state)
+
+    def test_archive_does_not_rebase_links_inside_code_blocks(self) -> None:
+        spec_path = self.source / "SPEC.md"
+        spec_examples = (
+            "\n```markdown\n"
+            "[ARD](../../docs/ARD.md#fenced)\n"
+            "[ard-code]: ../../docs/ARD.md#reference\n"
+            "```\n\n"
+            "    [ARD](../../docs/ARD.md#indented)\n"
+        )
+        spec_path.write_text(
+            spec_path.read_text(encoding="utf-8") + spec_examples,
+            encoding="utf-8",
+        )
+        ard_path = self.project / "docs" / "ARD.md"
+        ard_examples = (
+            "\n~~~markdown\n"
+            "[SPEC](../spec/track-01-archive-links/SPEC.md#fenced)\n"
+            "[spec-code]: ../spec/track-01-archive-links/SPEC.md#reference\n"
+            "~~~\n\n"
+            "    [SPEC](../spec/track-01-archive-links/SPEC.md#indented)\n"
+        )
+        ard_path.write_text(
+            ard_path.read_text(encoding="utf-8") + ard_examples,
+            encoding="utf-8",
+        )
+
+        harness_workflow.command_archive_track(self.archive_args())
+
+        archived_spec = (self.destination / "SPEC.md").read_text(encoding="utf-8")
+        archived_ard = ard_path.read_text(encoding="utf-8")
+        self.assertIn(spec_examples, archived_spec)
+        self.assertIn(ard_examples, archived_ard)
+
+    def test_archived_terminal_track_rejects_in_progress_task(self) -> None:
+        harness_workflow.command_archive_track(self.archive_args())
+        state = harness_workflow.load_state(self.project / "spec")
+        state["archivedTracks"][0]["tasks"][0]["status"] = "in-progress"
+
+        with self.assertRaisesRegex(
+            harness_workflow.HarnessError,
+            "terminal archived track has in-progress task",
+        ):
+            harness_workflow.validate_v2(self.project / "spec", state)
 
     def test_archive_rolls_back_directory_documents_and_state_on_save_failure(self) -> None:
         state_path = self.project / "spec" / "spec-state.json"

@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 LOCK_TIMEOUT_SECONDS = 10.0
 MARKER_V1 = "<!-- manage-spec-workflow:v1 -->"
 MARKER_V2 = "<!-- manage-project-harness:v2 -->"
@@ -81,6 +81,19 @@ TASK_FILE_RE = re.compile(r"(\d{3})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md")
 NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 LANG_RE = re.compile(r"[a-z]{2}(?:-[A-Z]{2})?")
 ADR_FILE_RE = re.compile(r"(\d{4})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md")
+MARKDOWN_FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
+MARKDOWN_INDENTED_CODE_RE = re.compile(r"^(?: {4,}| {0,3}\t)")
+INLINE_MARKDOWN_LINK_RE = re.compile(r"!?\[[^\]\r\n]*\]\(([^)\r\n]+)\)")
+REFERENCE_MARKDOWN_LINK_RE = re.compile(
+    r"""^[ ]{0,3}\[(?!\^)[^\]\r\n]+\]:(
+        [ \t]*(?:\r?\n[ \t]+)?
+        (?:<[^>\r\n]+>|[^\s<>\r\n]+)
+        (?:(?:[ \t]+|\r?\n[ \t]+)(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^\)\r\n]*\)))?
+        [ \t]*
+    )\r?$""",
+    re.MULTILINE | re.VERBOSE,
+)
+MARKDOWN_LINK_PATTERNS = (INLINE_MARKDOWN_LINK_RE, REFERENCE_MARKDOWN_LINK_RE)
 TEMPLATES = Path(__file__).resolve().parent.parent / "assets" / "templates"
 
 
@@ -206,6 +219,13 @@ def load_state(root: Path) -> dict:
     return state
 
 
+def require_integer_schema_version(state: dict) -> int:
+    version = state.get("schemaVersion")
+    if type(version) is not int:
+        fail("schemaVersion must be an integer")
+    return version
+
+
 def serialized_state(state: dict) -> bytes:
     return (json.dumps(state, indent=2, ensure_ascii=False).rstrip() + "\n").encode("utf-8")
 
@@ -235,7 +255,12 @@ def create_state(root: Path, state: dict) -> None:
     path = state_path(root)
     if path.exists():
         fail(f"Refusing to overwrite existing workflow state: {path}")
-    if state.get("schemaVersion") != SCHEMA_VERSION or state.get("revision") != 0:
+    if (
+        type(state.get("schemaVersion")) is not int
+        or state.get("schemaVersion") != SCHEMA_VERSION
+        or type(state.get("revision")) is not int
+        or state.get("revision") != 0
+    ):
         fail("New workflow state must use the current schema with revision 0")
     atomic_write_state(path, serialized_state(state))
 
@@ -248,7 +273,12 @@ def save_migrated_state(root: Path, state: dict, expected_bytes: bytes) -> None:
         fail(f"Cannot compare workflow state before migration: {exc}")
     if current_bytes != expected_bytes:
         fail("Workflow state changed during migration; reload it and retry")
-    if state.get("schemaVersion") != SCHEMA_VERSION or state.get("revision") != 0:
+    if (
+        type(state.get("schemaVersion")) is not int
+        or state.get("schemaVersion") != SCHEMA_VERSION
+        or type(state.get("revision")) is not int
+        or state.get("revision") != 0
+    ):
         fail("Migrated workflow state must use the current schema with revision 0")
     atomic_write_state(path, serialized_state(state))
 
@@ -314,19 +344,52 @@ def adr_status(text: str) -> str | None:
     return body.splitlines()[0].strip().strip(".*").lower() if body else None
 
 
+def masked_markdown_code(text: str) -> str:
+    def mask(line: str) -> str:
+        return "".join(character if character in "\r\n" else " " for character in line)
+
+    result: list[str] = []
+    fence_character: str | None = None
+    fence_length = 0
+    for line in text.splitlines(keepends=True):
+        if fence_character is not None:
+            result.append(mask(line))
+            closing = re.fullmatch(
+                rf"[ ]{{0,3}}{re.escape(fence_character)}{{{fence_length},}}[ \t]*",
+                line.rstrip("\r\n"),
+            )
+            if closing is not None:
+                fence_character = None
+                fence_length = 0
+            continue
+        opening = MARKDOWN_FENCE_OPEN_RE.match(line)
+        if opening is not None:
+            fence = opening.group(1)
+            fence_character = fence[0]
+            fence_length = len(fence)
+            result.append(mask(line))
+            continue
+        result.append(mask(line) if MARKDOWN_INDENTED_CODE_RE.match(line) else line)
+    return "".join(result)
+
+
 def local_markdown_links(path: Path) -> list[tuple[str, Path]]:
     links: list[tuple[str, Path]] = []
-    text = read_text(path)
-    for match in re.finditer(r"!?\[[^\]]*\]\(([^)]+)\)", text):
-        destination = match.group(1).strip()
-        if destination.startswith("<") and ">" in destination:
-            target = destination[1:destination.index(">")]
-        else:
-            target = destination.split()[0]
-        target = unquote(target).split("#", 1)[0]
-        if not target or "{{" in target or re.match(r"^[a-z][a-z0-9+.-]*:", target, re.IGNORECASE):
-            continue
-        links.append((target, (path.parent / target).resolve()))
+    text = masked_markdown_code(read_text(path))
+    for pattern in MARKDOWN_LINK_PATTERNS:
+        for match in pattern.finditer(text):
+            parts = markdown_destination_parts(match.group(1))
+            if parts is None:
+                continue
+            _, raw_target, _, _ = parts
+            target = unquote(raw_target).split("#", 1)[0]
+            if (
+                not target
+                or "{{" in target
+                or re.match(r"^[a-z][a-z0-9+.-]*:", target, re.IGNORECASE)
+            ):
+                continue
+            links.append((target, (path.parent / target).resolve()))
     return links
 
 
@@ -340,6 +403,24 @@ def path_is_within(path: Path, parent: Path) -> bool:
 
 def archive_path(path: Path, source: Path, destination: Path) -> Path:
     return destination / path.relative_to(source) if path_is_within(path, source) else path
+
+
+def language_mirror_directories(root: Path, state: dict) -> list[Path]:
+    directories: list[Path] = []
+    root = root.resolve()
+    tracks = state.get("activeTracks", []) + state.get("archivedTracks", [])
+    for track in tracks:
+        if not isinstance(track, dict) or not isinstance(track.get("path"), str):
+            continue
+        track_dir = (root / track["path"]).resolve()
+        if not path_is_within(track_dir, root) or not track_dir.is_dir():
+            continue
+        directories.extend(
+            child
+            for child in track_dir.iterdir()
+            if child.is_dir() and LANG_RE.fullmatch(child.name)
+        )
+    return sorted(directories)
 
 
 def markdown_destination_parts(value: str) -> tuple[str, str, str, bool] | None:
@@ -393,7 +474,11 @@ def rebase_archive_links(text: str, path: Path, source: Path, destination: Path)
         group_end = match.end(1) - match.start(0)
         return match.group(0)[:group_start] + rewritten_destination + match.group(0)[group_end:]
 
-    return re.sub(r"!?\[[^\]]*\]\(([^)]+)\)", replace, text)
+    for pattern in MARKDOWN_LINK_PATTERNS:
+        matches = list(pattern.finditer(masked_markdown_code(text)))
+        for match in reversed(matches):
+            text = text[:match.start()] + replace(match) + text[match.end():]
+    return text
 
 
 def archive_link_updates(
@@ -601,10 +686,6 @@ def track_dependency_cycle(state: dict) -> list[int] | None:
     return None
 
 
-def mirror_paths(track_dir: Path, state: dict, filename: str) -> list[Path]:
-    return [track_dir / language / filename for language in state.get("mirrorLanguages", [])]
-
-
 def set_status_in_file(path: Path, replacement: str) -> None:
     text = read_text(path)
     if STATUS_MARKER not in text:
@@ -640,8 +721,36 @@ def architecture_gate_errors(project: Path, track: dict) -> list[str]:
     return errors
 
 
+def canonical_work_area(value: str) -> str:
+    if not isinstance(value, str):
+        fail("Work area must be a string")
+    normalized = value.strip().replace("\\", "/")
+    if not normalized:
+        fail("Work area must not be empty")
+    if normalized.startswith("/") or ":" in normalized:
+        fail(f"Work area must be repository-relative: {value!r}")
+    if any(ord(character) < 32 for character in normalized):
+        fail(f"Work area contains control characters: {value!r}")
+    parts: list[str] = []
+    for part in normalized.split("/"):
+        if part in {"", "."}:
+            continue
+        if part == "..":
+            fail(f"Work area must not contain '..': {value!r}")
+        if part != part.strip():
+            fail(f"Work area segments must not have surrounding whitespace: {value!r}")
+        parts.append(part)
+    if not parts:
+        fail(f"Work area does not identify a repository scope: {value!r}")
+    result = "/".join(parts)
+    return "repository" if result.casefold() == "repository" else result
+
+
 def normalized_area(value: str) -> str:
-    return value.replace("\\", "/").strip().strip("/").lower() or "repository"
+    try:
+        return canonical_work_area(value).casefold()
+    except HarnessError:
+        return "repository"
 
 
 def areas_overlap(left: str, right: str) -> bool:
@@ -669,13 +778,15 @@ def requires_integration_owner(task: dict) -> bool:
 
 def task_work_areas(task: dict) -> list[str]:
     work_areas = task.get("workAreas")
-    if (
-        isinstance(work_areas, list)
-        and work_areas
-        and all(isinstance(value, str) and value.strip() for value in work_areas)
-    ):
-        return work_areas
-    return ["repository"]
+    if not isinstance(work_areas, list) or not work_areas:
+        return ["repository"]
+    try:
+        canonical = [canonical_work_area(value) for value in work_areas]
+    except HarnessError:
+        return ["repository"]
+    if canonical != work_areas or len({value.casefold() for value in canonical}) != len(canonical):
+        return ["repository"]
+    return canonical
 
 
 def tasks_conflict(left: dict, right: dict) -> bool:
@@ -805,24 +916,24 @@ def ensure_plan_section(path: Path) -> None:
     write_text(path, text)
 
 
-def write_plan(track_dir: Path, state: dict, track: dict, waves: list[list[int]]) -> None:
+def write_plan(track_dir: Path, track: dict, waves: list[list[int]]) -> None:
     replacement = f"{PLAN_START}\n{plan_text(track, waves)}\n{PLAN_END}"
-    for path in [track_dir / "README.md", *mirror_paths(track_dir, state, "README.md")]:
-        ensure_plan_section(path)
-        text = read_text(path)
-        updated, count = re.subn(
-            rf"{re.escape(PLAN_START)}.*?{re.escape(PLAN_END)}",
-            replacement,
-            text,
-            count=1,
-            flags=re.DOTALL,
-        )
-        if count != 1:
-            fail(f"Cannot update execution plan in {path}")
-        write_text(path, updated)
+    path = track_dir / "README.md"
+    ensure_plan_section(path)
+    text = read_text(path)
+    updated, count = re.subn(
+        rf"{re.escape(PLAN_START)}.*?{re.escape(PLAN_END)}",
+        replacement,
+        text,
+        count=1,
+        flags=re.DOTALL,
+    )
+    if count != 1:
+        fail(f"Cannot update execution plan in {path}")
+    write_text(path, updated)
 
 
-def sync_task_list(track_dir: Path, state: dict, track: dict) -> None:
+def sync_task_list(track_dir: Path, track: dict) -> None:
     lines = [
         f"- [{'x' if task.get('status') == 'complete' else ' '}] `{task['path']}`"
         for task in track.get("tasks", [])
@@ -834,27 +945,34 @@ def sync_task_list(track_dir: Path, state: dict, track: dict) -> None:
     else:
         body = "No tasks yet."
     replacement = f"{TASK_LIST_MARKER}\n\n{body}\n"
-    for path in [track_dir / "README.md", *mirror_paths(track_dir, state, "README.md")]:
-        text = read_text(path)
-        updated, count = re.subn(
-            rf"{re.escape(TASK_LIST_MARKER)}.*?(?=\n## Execution Plan)",
-            replacement,
-            text,
-            count=1,
-            flags=re.DOTALL,
-        )
-        if count != 1:
-            fail(f"Cannot synchronize task list in {path}")
-        write_text(path, updated)
+    path = track_dir / "README.md"
+    text = read_text(path)
+    updated, count = re.subn(
+        rf"{re.escape(TASK_LIST_MARKER)}.*?(?=\n## Execution Plan)",
+        replacement,
+        text,
+        count=1,
+        flags=re.DOTALL,
+    )
+    if count != 1:
+        fail(f"Cannot synchronize task list in {path}")
+    write_text(path, updated)
 
 
 def document_status_matches(path: Path, status: str) -> bool:
     text = read_text(path)
     if STATUS_MARKER not in text:
         return False
-    status_text = text.split(STATUS_MARKER, 1)[1][:300]
-    label = re.escape(STATUS_LABELS[status])
-    return re.search(rf"\*\*{label}(?:\.)?\*\*", status_text) is not None
+    status_text = text.split(STATUS_MARKER, 1)[1]
+    first_line = next(
+        (line.strip() for line in status_text.splitlines() if line.strip()),
+        "",
+    )
+    label = STATUS_LABELS[status]
+    return first_line in {
+        f"**{label}.**",
+        f"Track status: **{label}**.",
+    }
 
 
 def archived_track_errors(root: Path, track: dict) -> list[str]:
@@ -931,6 +1049,13 @@ def archived_track_errors(root: Path, track: dict) -> list[str]:
             continue
         if task.get("status") not in TASK_STATUSES:
             errors.append(f"invalid archived task status: {relative_path}/{task_path}")
+        if (
+            status in {"implemented", "paused", "superseded"}
+            and task.get("status") == "in-progress"
+        ):
+            errors.append(
+                f"terminal archived track has in-progress task: {relative_path}/{task_path}"
+            )
         path = track_dir / task_path
         if not path.is_file():
             errors.append(f"archived task file is missing: {path}")
@@ -957,8 +1082,9 @@ def archived_track_errors(root: Path, track: dict) -> list[str]:
 def validate_v2(root: Path, state: dict) -> None:
     project = root.parent
     errors: list[str] = []
-    if state.get("schemaVersion") != SCHEMA_VERSION:
-        errors.append(f"schemaVersion must be {SCHEMA_VERSION}")
+    schema_version = state.get("schemaVersion")
+    if type(schema_version) is not int or schema_version != SCHEMA_VERSION:
+        errors.append(f"schemaVersion must be integer {SCHEMA_VERSION}")
     revision = state.get("revision")
     if type(revision) is not int or revision < 0:
         errors.append("revision must be a non-negative integer")
@@ -976,11 +1102,13 @@ def validate_v2(root: Path, state: dict) -> None:
         if not isinstance(value, str) or not (project / value).exists():
             errors.append(f"harness.{key} path is missing or invalid")
 
-    mirrors = state.get("mirrorLanguages", [])
-    if len(mirrors) != len(set(mirrors)) or any(not LANG_RE.fullmatch(value) for value in mirrors):
-        errors.append("mirrorLanguages contains duplicates or invalid codes")
-    if state.get("canonicalLanguage") in mirrors:
-        errors.append("canonicalLanguage is also configured as a mirror")
+    if "canonicalLanguage" in state or "mirrorLanguages" in state:
+        errors.append("language metadata is unsupported; tracks contain English root documents only")
+    for mirror in language_mirror_directories(root, state):
+        errors.append(
+            "language mirror directory is unsupported: "
+            f"{mirror.relative_to(root.resolve())}"
+        )
 
     active = state.get("activeTracks", [])
     archived = state.get("archivedTracks", [])
@@ -1038,6 +1166,10 @@ def validate_v2(root: Path, state: dict) -> None:
         readme_text = read_text(readme)
         if MARKER_V2 not in readme_text or PLAN_START not in readme_text or PLAN_END not in readme_text:
             errors.append(f"v2 markers are missing in {track['path']}/README.md")
+        if status in STATUS_LABELS:
+            for document in [readme, spec]:
+                if not document_status_matches(document, status):
+                    errors.append(f"active status marker mismatch: {document}")
         missing_spec = [heading for heading in SPEC_HEADINGS if heading not in headings(spec)]
         if missing_spec:
             errors.append(f"{track['path']}/SPEC.md missing headings: {missing_spec}")
@@ -1112,8 +1244,32 @@ def validate_v2(root: Path, state: dict) -> None:
             if status == "research" and task.get("role") != "research":
                 errors.append(f"Research track contains non-research task: {task.get('path')}")
             work_areas = task.get("workAreas")
-            if not isinstance(work_areas, list) or not work_areas or any(not isinstance(value, str) or not value.strip() for value in work_areas):
+            if not isinstance(work_areas, list) or not work_areas:
                 errors.append(f"workAreas must be a non-empty string list: {task.get('path')}")
+            else:
+                canonical_work_areas: list[str] = []
+                for value in work_areas:
+                    try:
+                        canonical = canonical_work_area(value)
+                    except HarnessError as exc:
+                        errors.append(f"invalid workArea in {task.get('path')}: {exc}")
+                        continue
+                    canonical_work_areas.append(canonical)
+                    if canonical != value:
+                        errors.append(
+                            f"workArea is not canonical in {task.get('path')}: "
+                            f"{value!r} should be {canonical!r}"
+                        )
+                if len({value.casefold() for value in canonical_work_areas}) != len(canonical_work_areas):
+                    errors.append(f"duplicate canonical workAreas in {task.get('path')}")
+            if (
+                status in {"implemented", "paused", "superseded"}
+                and task.get("status") == "in-progress"
+            ):
+                errors.append(
+                    f"terminal active track has in-progress task: "
+                    f"{track['path']}/{task.get('path')}"
+                )
             dependencies = task.get("dependsOn")
             if not isinstance(dependencies, list) or any(not isinstance(value, int) for value in dependencies):
                 errors.append(f"dependsOn must be an integer list: {task.get('path')}")
@@ -1137,15 +1293,6 @@ def validate_v2(root: Path, state: dict) -> None:
                 errors.append(f"stored execution plan is stale: {track['path']}")
         except (HarnessError, TypeError, ValueError) as exc:
             errors.append(str(exc))
-        expected_names = {"README.md", "SPEC.md", *state_tasks}
-        for language in mirrors:
-            lang_dir = track_dir / language
-            actual_names = {path.name for path in lang_dir.glob("*.md")} if lang_dir.is_dir() else set()
-            if actual_names != expected_names:
-                errors.append(f"mirror topology mismatch in {track['path']}/{language}")
-            elif any(headings(lang_dir / name) != headings(track_dir / name) for name in expected_names):
-                errors.append(f"mirror heading mismatch in {track['path']}/{language}")
-
     errors.extend(execution_state_errors(state))
 
     all_track_numbers = [track.get("track", 0) for track in active + state.get("archivedTracks", [])]
@@ -1172,17 +1319,12 @@ def command_init(args: argparse.Namespace) -> None:
         fail(f"Workflow root already exists: {root}")
     root.mkdir(parents=True)
     (root / "archive").mkdir()
-    mirrors = list(dict.fromkeys(args.mirror_language or []))
-    if args.language in mirrors:
-        fail("Canonical language cannot also be a mirror")
     write_new(root / "README.md", render_template("spec-README.md"))
     write_new(root / "backlog.md", render_template("backlog.md"))
     state = {
         "schemaVersion": SCHEMA_VERSION,
         "revision": 0,
         "root": args.root,
-        "canonicalLanguage": args.language,
-        "mirrorLanguages": mirrors,
         "archiveRoot": "archive",
         "harness": {
             "agents": "AGENTS.md",
@@ -1248,19 +1390,34 @@ def command_migrate(args: argparse.Namespace) -> None:
     except OSError as exc:
         fail(f"Cannot read workflow state before migration: {exc}")
     state = load_state(root)
-    source_version = state.get("schemaVersion")
+    source_version = require_integer_schema_version(state)
     if source_version == SCHEMA_VERSION:
         print(f"Already schema v{SCHEMA_VERSION}: {root}")
         return
-    if source_version not in {1, 2}:
-        fail("Only schema versions 1 and 2 can be migrated")
-    if source_version == 2:
+    if source_version not in {1, 2, 3}:
+        fail("Only schema versions 1, 2, and 3 can be migrated")
+    mirrors_on_disk = language_mirror_directories(root, state)
+    if mirrors_on_disk:
+        relative = ", ".join(str(path.relative_to(root.resolve())) for path in mirrors_on_disk)
+        fail(f"language mirror directory is unsupported: {relative}")
+    mirrors = state.get("mirrorLanguages", [])
+    if mirrors:
+        fail(
+            "Migration cannot discard maintained mirror documents; remove mirror "
+            "directories and clear mirrorLanguages explicitly before retrying"
+        )
+    canonical_language = state.get("canonicalLanguage")
+    if canonical_language not in {None, "en"}:
+        fail("Migration supports only an English canonical harness")
+    state.pop("canonicalLanguage", None)
+    state.pop("mirrorLanguages", None)
+    if source_version in {2, 3}:
         state["schemaVersion"] = SCHEMA_VERSION
         state["revision"] = 0
         validate_v2(root, state)
         save_migrated_state(root, state, original_state)
         validate_v2(root, state)
-        print(f"Migrated harness schema v2 -> v{SCHEMA_VERSION}: {root}")
+        print(f"Migrated harness schema v{source_version} -> v{SCHEMA_VERSION}: {root}")
         return
     if not (project / "AGENTS.md").exists():
         write_new(project / "AGENTS.md", render_template("AGENTS.md"))
@@ -1299,14 +1456,12 @@ def command_migrate(args: argparse.Namespace) -> None:
                 task["status"] = "open"
         track_dir = root / track["path"]
         for filename in ["README.md", "SPEC.md"]:
-            for path in [track_dir / filename, *mirror_paths(track_dir, state, filename)]:
-                add_v2_marker(path)
-        for path in [track_dir / "README.md", *mirror_paths(track_dir, state, "README.md")]:
-            ensure_plan_section(path)
+            add_v2_marker(track_dir / filename)
+        ensure_plan_section(track_dir / "README.md")
         for task in track.get("tasks", []):
-            for path in [track_dir / task["path"], *mirror_paths(track_dir, state, task["path"])]:
-                add_v2_marker(path)
-                add_execution_section(path, task)
+            path = track_dir / task["path"]
+            add_v2_marker(path)
+            add_execution_section(path, task)
         refresh_readiness(track)
         waves = compute_waves(track, 1) if track.get("tasks") else []
         track["plan"].update({
@@ -1314,8 +1469,8 @@ def command_migrate(args: argparse.Namespace) -> None:
             "recommendedConcurrency": max([len(wave) for wave in waves], default=1),
             "waves": waves,
         })
-        sync_task_list(track_dir, state, track)
-        write_plan(track_dir, state, track, waves)
+        sync_task_list(track_dir, track)
+        write_plan(track_dir, track, waves)
     validate_v2(root, state)
     save_migrated_state(root, state, original_state)
     validate_v2(root, state)
@@ -1326,6 +1481,9 @@ def command_validate(args: argparse.Namespace) -> None:
     project = project_path(args.project)
     root = workflow_root(project, args.root)
     state = load_state(root)
+    source_version = require_integer_schema_version(state)
+    if source_version in {1, 2, 3}:
+        fail(f"Legacy harness schema v{source_version}; run `migrate` before `validate`")
     validate_v2(root, state)
     print(f"Valid harness: {root}")
 
@@ -1334,6 +1492,9 @@ def command_inspect(args: argparse.Namespace) -> None:
     project = project_path(args.project)
     root = workflow_root(project, args.root)
     state = load_state(root)
+    source_version = require_integer_schema_version(state)
+    if source_version in {1, 2, 3}:
+        fail(f"Legacy harness schema v{source_version}; run `migrate` before `inspect`")
     validate_v2(root, state)
     print(f"Harness schema: v{state['schemaVersion']}")
     print(f"State revision: {state['revision']}")
@@ -1404,11 +1565,6 @@ def command_new_track(args: argparse.Namespace) -> None:
     values = {"TRACK_PAD": f"{number:02d}", "TITLE": args.title}
     write_new(track_dir / "README.md", render_template("track-README.md", **values))
     write_new(track_dir / "SPEC.md", render_template("SPEC.md", TITLE=args.title))
-    for language in state.get("mirrorLanguages", []):
-        lang_dir = track_dir / language
-        lang_dir.mkdir()
-        write_new(lang_dir / "README.md", render_template("track-README.md", **values))
-        write_new(lang_dir / "SPEC.md", render_template("SPEC.md", TITLE=args.title))
     state["activeTracks"].append({
         "track": number,
         "name": args.name,
@@ -1508,6 +1664,17 @@ def command_set_status(args: argparse.Namespace) -> None:
         return
     if target not in transitions.get(current, set()):
         fail(f"Unsupported status transition: {current} -> {target}")
+    if target in {"implemented", "paused", "superseded"}:
+        in_progress = [
+            task.get("path", "unknown-task")
+            for task in track.get("tasks", [])
+            if task.get("status") == "in-progress"
+        ]
+        if in_progress:
+            fail(
+                "Cannot close a track while tasks are in progress; block or complete: "
+                + ", ".join(in_progress)
+            )
     track_dir = root / track["path"]
     if target in TASK_ALLOWED and not specification_is_complete(track_dir / "SPEC.md"):
         fail("Research or Approved status requires a substantive specification")
@@ -1529,17 +1696,15 @@ def command_set_status(args: argparse.Namespace) -> None:
         if gate_errors:
             fail("Architecture gate failed:\n- " + "\n- ".join(gate_errors))
     label = STATUS_LABELS[target]
-    for path in [track_dir / "SPEC.md", *mirror_paths(track_dir, state, "SPEC.md")]:
-        set_status_in_file(path, f"**{label}.**")
-    for path in [track_dir / "README.md", *mirror_paths(track_dir, state, "README.md")]:
-        set_status_in_file(path, f"Track status: **{label}**.")
+    set_status_in_file(track_dir / "SPEC.md", f"**{label}.**")
+    set_status_in_file(track_dir / "README.md", f"Track status: **{label}**.")
     track["status"] = target
     save_state(root, state)
     validate_v2(root, state)
     print(f"Track {args.track:02d} status: {target}")
 
 
-def replan_track(root: Path, state: dict, track: dict, available_agents: int | None = None) -> list[list[int]]:
+def replan_track(root: Path, track: dict, available_agents: int | None = None) -> list[list[int]]:
     if available_agents is None:
         available_agents = int(track.get("plan", {}).get("availableAgents", 1))
     refresh_readiness(track)
@@ -1552,8 +1717,8 @@ def replan_track(root: Path, state: dict, track: dict, available_agents: int | N
         "waves": waves,
     }
     track_dir = root / track["path"]
-    sync_task_list(track_dir, state, track)
-    write_plan(track_dir, state, track, waves)
+    sync_task_list(track_dir, track)
+    write_plan(track_dir, track, waves)
     return waves
 
 
@@ -1576,9 +1741,14 @@ def command_new_task(args: argparse.Namespace) -> None:
     number = int(track.get("lastTask", 0)) + 1
     if any(value >= number for value in dependencies):
         fail("A task may depend only on earlier tasks")
-    work_areas = list(dict.fromkeys(value.strip() for value in (args.work_area or ["repository"]) if value.strip()))
-    if not work_areas:
-        fail("At least one non-empty work area is required")
+    work_areas: list[str] = []
+    seen_work_areas: set[str] = set()
+    for value in args.work_area or ["repository"]:
+        canonical = canonical_work_area(value)
+        key = canonical.casefold()
+        if key not in seen_work_areas:
+            seen_work_areas.add(key)
+            work_areas.append(canonical)
     concurrency = args.concurrency
     classification_errors = task_classification_errors(args.role, concurrency)
     if classification_errors:
@@ -1607,11 +1777,9 @@ def command_new_task(args: argparse.Namespace) -> None:
     }
     track_dir = root / track["path"]
     write_new(track_dir / filename, render_template("task.md", **values))
-    for language in state.get("mirrorLanguages", []):
-        write_new(track_dir / language / filename, render_template("task.md", **values))
     track["lastTask"] = number
     track["tasks"].append(task)
-    replan_track(root, state, track)
+    replan_track(root, track)
     save_state(root, state)
     validate_v2(root, state)
     print(f"Created task {args.track:02d}.{number:02d}: {filename}")
@@ -1623,7 +1791,7 @@ def command_plan_track(args: argparse.Namespace) -> None:
     state = load_state(root)
     validate_v2(root, state)
     track = find_track(state, args.track)
-    waves = replan_track(root, state, track, args.available_agents)
+    waves = replan_track(root, track, args.available_agents)
     save_state(root, state)
     validate_v2(root, state)
     if not waves:
@@ -1653,7 +1821,7 @@ def command_start_task(args: argparse.Namespace) -> None:
     task["status"] = "in-progress"
     if owner:
         task["owner"] = owner
-    replan_track(root, state, track)
+    replan_track(root, track)
     save_state(root, state)
     validate_v2(root, state)
     print(f"Started task {args.track:02d}.{args.task:02d}")
@@ -1670,7 +1838,7 @@ def command_block_task(args: argparse.Namespace) -> None:
         fail(f"Only ready or in-progress tasks can be blocked; current status: {task.get('status')}")
     task["status"] = "blocked"
     task["blockedReason"] = args.reason.strip()
-    replan_track(root, state, track)
+    replan_track(root, track)
     save_state(root, state)
     validate_v2(root, state)
     print(f"Blocked task {args.track:02d}.{args.task:02d}: {args.reason.strip()}")
@@ -1687,7 +1855,7 @@ def command_unblock_task(args: argparse.Namespace) -> None:
         fail(f"Task is not blocked; current status: {task.get('status')}")
     task["status"] = "open"
     task.pop("blockedReason", None)
-    replan_track(root, state, track)
+    replan_track(root, track)
     save_state(root, state)
     validate_v2(root, state)
     print(f"Unblocked task {args.track:02d}.{args.task:02d}")
@@ -1708,7 +1876,7 @@ def command_complete_task(args: argparse.Namespace) -> None:
     task["status"] = "complete"
     task.pop("owner", None)
     task.pop("blockedReason", None)
-    replan_track(root, state, track)
+    replan_track(root, track)
     save_state(root, state)
     validate_v2(root, state)
     print(f"Completed task {args.track:02d}.{args.task:02d}")
@@ -1732,12 +1900,12 @@ def command_promote_backlog(args: argparse.Namespace) -> None:
         fail(f"Backlog item was not found: {item}")
     write_text(path, pattern.sub("", text, count=1).rstrip())
     track_dir = root / track["path"]
-    for spec in [track_dir / "SPEC.md", *mirror_paths(track_dir, state, "SPEC.md")]:
-        contents = read_text(spec)
-        body = section_body(contents, "Traceability")
-        replacement = f"- Promoted from {item}." if not body_is_meaningful(body) else body.rstrip() + f"\n- Promoted from {item}."
-        contents = contents.replace(f"## Traceability\n\n{body}", f"## Traceability\n\n{replacement}", 1)
-        write_text(spec, contents)
+    spec = track_dir / "SPEC.md"
+    contents = read_text(spec)
+    body = section_body(contents, "Traceability")
+    replacement = f"- Promoted from {item}." if not body_is_meaningful(body) else body.rstrip() + f"\n- Promoted from {item}."
+    contents = contents.replace(f"## Traceability\n\n{body}", f"## Traceability\n\n{replacement}", 1)
+    write_text(spec, contents)
     validate_v2(root, state)
     print(f"Promoted {item} into track {args.track:02d}")
 
@@ -1750,6 +1918,13 @@ def command_archive_track(args: argparse.Namespace) -> None:
     track = find_track(state, args.track)
     if track.get("status") not in {"implemented", "paused", "superseded"}:
         fail("Archive only Implemented, Paused, or Superseded tracks")
+    in_progress = [
+        task.get("path", "unknown-task")
+        for task in track.get("tasks", [])
+        if task.get("status") == "in-progress"
+    ]
+    if in_progress:
+        fail("Archive cannot contain in-progress tasks: " + ", ".join(in_progress))
     archive_date = args.date or date.today().isoformat()
     try:
         date.fromisoformat(archive_date)
@@ -1808,12 +1983,10 @@ def parser() -> argparse.ArgumentParser:
 
     init = commands.add_parser("init", help="Initialize a repository harness")
     add_common(init)
-    init.add_argument("--language", default="en", help="Canonical language code")
-    init.add_argument("--mirror-language", action="append", help="Optional maintained mirror language")
     init.set_defaults(func=command_init)
 
     migrate = commands.add_parser(
-        "migrate", help="Migrate schema v1 or v2 to v3 without rewriting archives"
+        "migrate", help="Migrate schema v1, v2, or v3 to v4 without rewriting archives"
     )
     add_common(migrate)
     migrate.set_defaults(func=command_migrate)

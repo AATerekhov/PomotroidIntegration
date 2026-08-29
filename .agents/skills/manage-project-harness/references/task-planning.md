@@ -18,6 +18,9 @@ Research tracks accept only `research` tasks. Approved tracks may use:
 - `dependsOn`: earlier task numbers that must be complete before start.
 - `workAreas`: repository-relative files, directories, or logical scopes likely
   to be changed. They are global to the repository, not local to a track.
+  The helper stores a lexical `/`-separated canonical form, removes benign `.`
+  and repeated separators, and rejects absolute paths, `..`, control characters,
+  and drive/URI-like values containing `:`.
 - `concurrency`: `isolated`, `shared-files`, `integration`, or `research`.
 - `role`: `implementation`, `verification`, `integration`, or `research`.
 
