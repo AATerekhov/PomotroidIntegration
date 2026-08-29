@@ -39,3 +39,15 @@ failure restores the original directory, documents, and workflow state.
 
 Do not reopen archives. Resume work through a new linked track. Archive edits
 are limited to explicit metadata, link, or typo repair.
+
+## State safety
+
+Schema v3 state carries a monotonic `revision`. Every state mutation compares
+the loaded revision with the persisted revision and writes the next revision by
+atomic replacement. All CLI commands hold one cross-process lock for their
+entire operation; lock acquisition times out after 10 seconds. Treat a lock
+timeout or stale-revision error as a failed command, reload state, and retry.
+
+Archived validation preserves legacy v1 document structure while still
+requiring valid identity, terminal status, README/SPEC, exact task-file
+membership, and verification evidence for completed tasks.

@@ -17,7 +17,7 @@ Research tracks accept only `research` tasks. Approved tracks may use:
 
 - `dependsOn`: earlier task numbers that must be complete before start.
 - `workAreas`: repository-relative files, directories, or logical scopes likely
-  to be changed.
+  to be changed. They are global to the repository, not local to a track.
 - `concurrency`: `isolated`, `shared-files`, `integration`, or `research`.
 - `role`: `implementation`, `verification`, `integration`, or `research`.
 
@@ -42,10 +42,12 @@ names by the helper.
 
 ## Execution planning
 
-`plan-track` validates the dependency DAG, rejects cycles, prevents tasks from
-depending on later tasks, and groups tasks into waves. Tasks with overlapping
-work areas are serialized. Integration tasks are serialized after their
-dependencies. The available-agent count is a cap, not a target.
+`plan-track` validates one track's dependency DAG, rejects cycles, prevents
+tasks from depending on later tasks, and groups tasks into waves. Tasks with
+overlapping work areas are serialized inside that plan. At execution time,
+`start-task` and `validate` additionally enforce conflicts across every active
+track. Integration tasks are serialized after their dependencies. The
+available-agent count is a cap, not a target.
 
 The generated track README plan is the project plan. Do not add `PLAN.md`
 unless the repository explicitly adopts a different convention.

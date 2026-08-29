@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,10 +44,27 @@ class ArchiveTrackTests(unittest.TestCase):
         )
         spec_path = self.source / "SPEC.md"
         spec_path.write_text(
-            spec_path.read_text(encoding="utf-8")
+            spec_path.read_text(encoding="utf-8").replace("TODO.", "Defined.")
             + '\nArchive reference: [ARD](<../../docs/ARD.md#architecture> "Architecture").\n',
             encoding="utf-8",
         )
+        harness_workflow.command_set_status(argparse.Namespace(
+            project=str(self.project),
+            root="spec",
+            track=1,
+            status="research",
+        ))
+        harness_workflow.command_new_task(argparse.Namespace(
+            project=str(self.project),
+            root="spec",
+            track=1,
+            name="archive-content",
+            title="Archive Content",
+            depends_on=None,
+            work_area=["docs/archive"],
+            concurrency="research",
+            role="research",
+        ))
         harness_workflow.command_set_status(argparse.Namespace(
             project=str(self.project),
             root="spec",
@@ -59,6 +77,64 @@ class ArchiveTrackTests(unittest.TestCase):
             + "\nTrack reference: [SPEC](../spec/track-01-archive-links/SPEC.md#status).\n",
             encoding="utf-8",
         )
+        harness_workflow.validate_v2(
+            self.project / "spec",
+            harness_workflow.load_state(self.project / "spec"),
+        )
+
+    def test_archive_validation_rejects_missing_task_file(self) -> None:
+        harness_workflow.command_archive_track(self.archive_args())
+        (self.destination / "001-archive-content.md").unlink()
+
+        with self.assertRaisesRegex(
+            harness_workflow.HarnessError,
+            "archived task file mismatch",
+        ):
+            harness_workflow.validate_v2(
+                self.project / "spec",
+                harness_workflow.load_state(self.project / "spec"),
+            )
+
+    def test_archive_validation_rejects_extra_task_file(self) -> None:
+        harness_workflow.command_archive_track(self.archive_args())
+        source = self.destination / "001-archive-content.md"
+        (self.destination / "002-extra.md").write_bytes(source.read_bytes())
+
+        with self.assertRaisesRegex(
+            harness_workflow.HarnessError,
+            "archived task file mismatch",
+        ):
+            harness_workflow.validate_v2(
+                self.project / "spec",
+                harness_workflow.load_state(self.project / "spec"),
+            )
+
+    def test_archive_validation_rejects_invalid_task_registration(self) -> None:
+        harness_workflow.command_archive_track(self.archive_args())
+        state = harness_workflow.load_state(self.project / "spec")
+        state["archivedTracks"][0]["tasks"][0]["task"] = 2
+
+        with self.assertRaisesRegex(
+            harness_workflow.HarnessError,
+            "invalid archived task identity",
+        ):
+            harness_workflow.validate_v2(self.project / "spec", state)
+
+    def test_archive_validation_accepts_legacy_task_without_execution_section(self) -> None:
+        harness_workflow.command_archive_track(self.archive_args())
+        task_path = self.destination / "001-archive-content.md"
+        text = task_path.read_text(encoding="utf-8")
+        text = text.replace(harness_workflow.MARKER_V2, harness_workflow.MARKER_V1)
+        text = re.sub(
+            r"^## Execution\s*$.*?(?=^## )",
+            "",
+            text,
+            count=1,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        task_path.write_text(text, encoding="utf-8")
+        self.assertNotIn("## Execution", text)
+
         harness_workflow.validate_v2(
             self.project / "spec",
             harness_workflow.load_state(self.project / "spec"),

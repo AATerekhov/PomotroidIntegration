@@ -11,7 +11,7 @@ in version-controlled repository documents.
 ## Start safely
 
 1. Read the repository `AGENTS.md` and preserve its project-specific rules.
-2. Read `spec/spec-state.json`, then run `scripts/harness_workflow.py validate`
+2. Read `spec/spec-state.json`, then run `scripts/harness_workflow.py validate .`
    before a structural workflow change.
 3. Treat `AGENTS.md`, ARD, ADRs, SPECs, tasks, code, and tests according to the
    roles in [document-contract.md](references/document-contract.md).
@@ -46,8 +46,9 @@ requirements, decisions, implementation, and verification evidence directly.
 - One task lives in one numbered file and has declared dependencies, work
   areas, concurrency class, role, and verification.
 - Task role and concurrency must use the supported combinations. Starting work
-  must not conflict with an in-progress task, and integration work requires a
-  recorded owner.
+  is allowed only in Research or Approved and must not conflict with an
+  in-progress task in any active track. Integration work requires a recorded
+  owner.
 - `plan-track` calculates a dependency-safe execution plan; it does not launch
   agents. Delegate only when the user and host policy authorize delegation.
 - Complete a task only after its `## Verification` section contains evidence or
@@ -68,6 +69,10 @@ capture, track creation, inter-track prerequisite management and status
 changes, architecture classification, task creation, dependency planning, task
 start/block/complete transitions, backlog promotion, and archive operations.
 
-Always run `validate` after structural operations. While changing this skill,
+The helper serializes commands with a bounded cross-process lock and protects
+state updates with a revision check plus atomic replacement. On a lock timeout
+or stale revision, reload the state and retry the whole command.
+
+Always run `validate .` after structural operations. While changing this skill,
 also run the Skill Creator `quick_validate.py` and exercise the changed helper
 commands in a temporary fixture repository.
