@@ -1,6 +1,6 @@
 ---
 name: manage-bounded-agent-run
-description: Manage one bounded coding-agent execution session with an explicit timebox, stop conditions, repeated-failure detection, and a concise runtime summary. Use when the user or repository requests bounded execution, attempts repeat without progress, or an incomplete run needs a structured handoff. This skill does not manage project lifecycle state or provide hard token, cost, or tool-call enforcement.
+description: Manage one bounded coding-agent execution session with explicit budgets, stop conditions, repeated-failure detection, an optional machine-readable run ledger, and a concise runtime summary. Use when the user or repository requests bounded execution, attempts repeat without progress, or an incomplete run needs a resumable handoff. This skill does not manage project lifecycle state or provide hard token, cost, or tool-call enforcement.
 ---
 
 # Manage Bounded Agent Run
@@ -22,6 +22,40 @@ Honor declared budgets. Do not invent precise token or cost measurements when
 the host does not expose them, and do not describe an instruction-level limit
 as hard runtime enforcement. If no numeric timebox is provided, work in a
 bounded inspect-change-verify cycle and apply the stop rules below.
+
+## Maintain a run ledger when requested
+
+When the host supplies a ledger path or durable run state is explicitly
+requested, read [references/run-ledger.md](references/run-ledger.md) and use
+`scripts/run_ledger.py`. The host owns the path and persistence policy; never
+invent a repository-local location. If no path is supplied, continue with the
+policy-only loop and state that no durable ledger was written when a resumable
+handoff is required.
+
+Initialize the ledger before substantial execution, then keep it aligned with
+the loop:
+
+- run `attempt` before each material execution attempt and resolve it once
+  through `failure` or `checkpoint` before another attempt or terminal stop;
+- run `checkpoint` only for observable progress or new diagnostic evidence,
+  with a redacted evidence summary and next useful action;
+- run `failure` with an opaque normalized SHA-256 fingerprint after the active
+  attempt fails;
+- run `verify` for each relevant check, using only redacted labels and result
+  summaries;
+- run `stop` exactly once with the first applicable stop reason.
+
+Every mutation after initialization requires the current `revision`. Treat a
+revision or lock conflict as new evidence about concurrent ownership; do not
+silently overwrite it. On resume, run `validate` or `status`, retain the same
+`runId`, and continue from the recorded revision. A terminal ledger is
+immutable.
+
+The helper rejects objectively inconsistent terminal states: `SUCCESS`
+requires recorded verification whose latest result per check is not failed,
+`REPEATED_FAILURE` requires three consecutive failed attempts, and
+`TIMEBOX_EXCEEDED` requires an exhausted declared time or attempt budget.
+Reasoned stop conditions such as `NO_PROGRESS` remain policy judgments.
 
 ## Run the bounded loop
 
@@ -52,6 +86,10 @@ Stop with `REPEATED_FAILURE` after three consecutive instances of the same
 failure without progress. A retry after changed code, configuration,
 permissions, dependencies, or diagnostic evidence starts a new sequence.
 
+When a ledger is active, record the changed state as a checkpoint before the
+retry. If `failure` reports `repeatedFailureThresholdReached: true`, stop with
+`REPEATED_FAILURE`; do not use another attempt to confirm the same failure.
+
 Do not bypass approvals, weaken verification, or broaden scope merely to avoid
 the stop condition.
 
@@ -72,7 +110,7 @@ Stop the bounded loop when the first applicable condition is reached:
 - `AMBIGUOUS_INTENT`: a consequential choice cannot be inferred safely.
 
 Stopping is a controlled outcome, not task completion. Preserve recoverable
-state and do not perform project-harness status transitions unless the current
+state and do not mutate external project workflow state unless the current
 request also authorizes and satisfies that workflow.
 
 ## Report the run
@@ -91,13 +129,14 @@ is useful. Keep it concise:
 For an ordinary successful short task, the normal completion response is
 sufficient; do not add a ceremonial runtime report.
 
-## Relationship to the project harness
+## Optional project-harness integration
 
-`$manage-project-harness` owns repository-level backlog, SPEC, ARD, ADR, task
-state, dependencies, evidence, and archival. This skill owns only the bounds
-and stopping behavior of the current execution session. Use both when an
-approved project task also needs bounded execution, while keeping their state
-transitions separate.
+This skill is self-contained and does not require `$manage-project-harness`.
+When that skill is available and the repository already uses its workflow, it
+may manage backlog, specification, architecture, task state, evidence, and
+archival while this skill manages only the bounds and stopping behavior of the
+current execution session. Use both only when the request calls for both
+workflows, and keep their state transitions separate.
 
 Never infer permission to commit, push, deploy, contact external services, or
 mutate project workflow state from starting or ending a bounded run.

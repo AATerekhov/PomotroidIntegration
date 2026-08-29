@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/manage-bounded-agent-run/run-ledger-v1.schema.json",
+  "title": "Bounded agent run ledger",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "revision",
+    "runId",
+    "taskRef",
+    "startedAtUtc",
+    "lastCheckpointAtUtc",
+    "stoppedAtUtc",
+    "declaredBudget",
+    "attemptCount",
+    "activeAttempt",
+    "lastAttemptOutcome",
+    "progressRevision",
+    "checkpoints",
+    "lastFailureFingerprint",
+    "consecutiveRepeatedFailures",
+    "verification",
+    "stopReason",
+    "summary"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "revision": { "type": "integer", "minimum": 0 },
+    "runId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "taskRef": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "startedAtUtc": { "type": "string", "format": "date-time" },
+    "lastCheckpointAtUtc": { "type": "string", "format": "date-time" },
+    "stoppedAtUtc": { "type": ["string", "null"], "format": "date-time" },
+    "declaredBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timeboxSeconds", "attemptLimit"],
+      "properties": {
+        "timeboxSeconds": { "type": ["integer", "null"], "minimum": 1 },
+        "attemptLimit": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    },
+    "attemptCount": { "type": "integer", "minimum": 0 },
+    "activeAttempt": { "type": ["integer", "null"], "minimum": 1 },
+    "lastAttemptOutcome": {
+      "type": ["string", "null"],
+      "enum": [null, "IN_PROGRESS", "FAILED", "PROGRESS"]
+    },
+    "progressRevision": { "type": "integer", "minimum": 0 },
+    "checkpoints": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "recordedAtUtc",
+          "evidenceSummary",
+          "nextAction"
+        ],
+        "properties": {
+          "revision": { "type": "integer", "minimum": 1 },
+          "recordedAtUtc": { "type": "string", "format": "date-time" },
+          "evidenceSummary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "nextAction": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        }
+      }
+    },
+    "lastFailureFingerprint": {
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "consecutiveRepeatedFailures": { "type": "integer", "minimum": 0 },
+    "verification": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check", "outcome", "summary", "recordedAtUtc"],
+        "properties": {
+          "check": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "outcome": { "enum": ["PASSED", "FAILED", "NOT_APPLICABLE"] },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 2048 },
+          "recordedAtUtc": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "stopReason": {
+      "type": ["string", "null"],
+      "enum": [
+        null,
+        "SUCCESS",
+        "TIMEBOX_EXCEEDED",
+        "REPEATED_FAILURE",
+        "NO_PROGRESS",
+        "APPROVAL_REQUIRED",
+        "SCOPE_CHANGE_REQUIRED",
+        "ENVIRONMENT_BLOCKED",
+        "AMBIGUOUS_INTENT"
+      ]
+    },
+    "summary": { "type": ["string", "null"], "minLength": 1, "maxLength": 4096 }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "activeAttempt": { "type": "integer" } }
+      },
+      "then": {
+        "properties": { "lastAttemptOutcome": { "const": "IN_PROGRESS" } }
+      },
+      "else": {
+        "properties": {
+          "lastAttemptOutcome": {
+            "enum": [null, "FAILED", "PROGRESS"]
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "stopReason": { "type": "null" } } },
+      "then": {
+        "properties": {
+          "stoppedAtUtc": { "type": "null" },
+          "summary": { "type": "null" }
+        }
+      },
+      "else": {
+        "properties": {
+          "activeAttempt": { "type": "null" },
+          "stoppedAtUtc": { "type": "string", "format": "date-time" },
+          "summary": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  ]
+}
